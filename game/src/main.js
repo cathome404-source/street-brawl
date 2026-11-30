@@ -18,8 +18,8 @@ window.addEventListener("pointerdown", () => initAudio());
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-let p1 = createFighter("RUST", 380, 1);
-let p2 = createFighter("VOLT", 900, -1);
+let p1 = createFighter("RAKA", 380, 1);
+let p2 = createFighter("BIMA", 900, -1);
 const p1Stats = createCombatStats();
 const p2Stats = createCombatStats();
 const fx = createEffects();

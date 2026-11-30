@@ -4,11 +4,11 @@ import { FIGHTER_DEFS, createFighter } from "./fighter.js";
 import { SUPERS } from "./meter.js";
 import { drawFighter } from "./render.js";
 
-export const FIGHTER_ORDER = ["RUST", "VOLT", "MIRA", "BRUNO"];
+export const FIGHTER_ORDER = ["RAKA", "BIMA", "MIRA", "BRUNO"];
 
 export const TRADEOFFS = {
-  RUST: "Slow but hits like a truck — long reach, slow recovery.",
-  VOLT: "Fastest jab in the alley — light hits, huge combos.",
+  RAKA: "Slow but hits like a truck — long reach, slow recovery.",
+  BIMA: "Low stance, fast hands — wind combos from mid-range.",
   MIRA: "Balanced viper — spinning kicks, mid-range control.",
   BRUNO: "Slowest, strongest — one hit can end a round.",
 };

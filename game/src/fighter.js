@@ -2,8 +2,8 @@
 import { CONFIG } from "./config.js";
 
 export const FIGHTER_DEFS = {
-  RUST: {
-    label: "RUST",
+  RAKA: {
+    label: "RAKA",
     title: "Ex-Bouncer",
     walkSpeed: 260,
     jumpVelocity: 780,
@@ -17,20 +17,20 @@ export const FIGHTER_DEFS = {
     },
     superName: "WRECKING BALL",
   },
-  VOLT: {
-    label: "VOLT",
-    title: "Street Dancer",
+  BIMA: {
+    label: "BIMA",
+    title: "Pencak Silat",
     walkSpeed: 380,
     jumpVelocity: 880,
     weight: 0.85, 
     width: 104,
     height: 228,
-    visual: { shoulder: 0.82, torso: 0.84, legBulk: 0.84, head: 0.94, hunch: 0.02, muscle: 1.0 },
+    visual: { shoulder: 0.82, torso: 0.84, legBulk: 0.84, head: 0.94, hunch: 0.10, muscle: 1.0 },
     moves: {
       jab: { startup: 4, active: 3, recovery: 7, range: 84, damage: 5, knockback: 110, hitstop: "light", heavy: false },
       kick: { startup: 8, active: 4, recovery: 11, range: 110, damage: 9, knockback: 240, hitstop: "heavy", heavy: true },
     },
-    superName: "LIGHTNING FLURRY",
+    superName: "ANGIN SAKTI",
   },
   MIRA: {
     label: "MIRA",
