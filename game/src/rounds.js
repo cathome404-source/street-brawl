@@ -73,7 +73,7 @@ export function resetMatch(r, p1, p2, s1, s2) {
 
 function clampKoLoser(f) {
   if (!f || typeof f.x !== "number" || typeof f.height !== "number") return;
-  const reach = f.height + 24;
+  const reach = f.height + 36;
   f.x = f.facing === -1 ? Math.min(CONFIG.width - reach, f.x) : Math.max(reach, f.x);
   f.x = Math.max(24, Math.min(CONFIG.width - 24, f.x));
 }
