@@ -175,7 +175,7 @@ function drawCard(ctx, sel, i, elapsed) {
   const isP1 = sel.p1 === i;
   const isP2 = sel.p2 === i;
 
-  ctx.fillStyle = "rgba(10,10,20,0.82)";
+  ctx.fillStyle = "rgba(10,10,20,0.94)";
   ctx.beginPath();
   ctx.roundRect(r.x, r.y, r.w, r.h, 12);
   ctx.fill();
@@ -332,15 +332,6 @@ export function drawVersus(ctx, sel, elapsed) {
   drawVersusStats(ctx, names.p1, 380, 196);
   drawVersusStats(ctx, names.p2, 900, 196);
 
-  const v1 = createFighter(names.p1, 205, 1);
-  const v2 = createFighter(names.p2, 1075, -1);
-  for (const v of [v1, v2]) {
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.beginPath();
-    ctx.ellipse(v.x, 654, 62, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawFighter(ctx, v, elapsed, { scale: 0.85, feetY: 650, noShadow: true, noLabel: true, pose: "taunt" });
-  }
 
   ctx.save();
   ctx.translate(CONFIG.width / 2, 260);
