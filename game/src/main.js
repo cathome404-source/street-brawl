@@ -55,6 +55,7 @@ if (shotName) {
     shotMode = true;
     seedRandom(20261130);
     demoMode = shotCfg.demo;
+    fx.shotHold = true;
   }
 }
 
@@ -83,6 +84,7 @@ if (shotCfg) {
 let elapsed = 0;
 let demoT = 0; 
 let demoStep = 0;
+let shotFreeze = false;
 let koDustT = 0; 
 let demoHold = { p1Block: false, p2Block: false };
 let prevPhase = rounds.phase;
@@ -125,6 +127,7 @@ const demoScripts = {
     { t: 3.05, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
     { t: 3.6, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
     { t: 4.3, fn: () => { p1.x = 1060; p2.x = 1150; startAttackSafe(p1, "kick"); } },
+    { t: 4.42, fn: () => { startAttackSafe(p2, "kick"); } },
     { t: 4.55, fn: () => { p2.x = 700; stage.carActive = true; stage.carX = 300; stage.carWash = 0.53; } },
   ],
   "shot-super": [
@@ -267,6 +270,7 @@ function syncHud(dt) {
 function update(dt) {
   elapsed += dt;
   updateStage(stage, dt);
+  if (shotFreeze) return;
 
   if (state === "title") {
     if (!shotMode && input.enterPressed()) {
@@ -393,6 +397,7 @@ function update(dt) {
 
   updateEffects(fx, sdt);
   updateDamageNumbers(sdt);
+  if (shotMode && shotName === "fight" && !shotFreeze && demoT >= 5.1 && fx.bursts.length) shotFreeze = true;
   updateRounds(rounds, sdt, p1, p2, fx, p1Stats, p2Stats);
 
   if (shotMode && shotName === "ko" && rounds.phase === "roundEnd" && rounds.reason === "ko") {

@@ -38,12 +38,12 @@ export function drawDamageNumbers(ctx) {
     ctx.textAlign = "center";
     ctx.font = `bold ${n.size}px sans-serif`;
     ctx.shadowColor = n.glow;
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "rgba(0,0,0,0.95)";
+    ctx.strokeText(n.text, n.x, n.y);
     ctx.fillStyle = n.color;
     ctx.fillText(n.text, n.x, n.y);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(0,0,0,0.85)";
-    ctx.strokeText(n.text, n.x, n.y);
     ctx.shadowBlur = 0;
     ctx.restore();
   }
@@ -99,6 +99,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   if (!overlap) return null;
 
   attacker.attackHitDone = true;
+  if (fx && fx.shotHold) { damageNumbers.length = 0; fx.bursts.length = 0; }
   const move = attacker.attack.move;
   const cx = defender.facing === 1 ? hurt.x + hurt.w : hurt.x; 
   const cy = box.y + box.h / 2;
@@ -114,6 +115,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
     if (fx) {
       fx.showCallout("PARRY!", "#38e1ff", "PUNISH WINDOW");
       fx.spawnSpark(cx, cy, "#38e1ff");
+      if (fx.triggerSweep) fx.triggerSweep("#ffd23f", fx.shotHold ? 1.2 : 0.7);
       fx.addShake(4, 0.18);
       fx.triggerHitstop(4);
     }
@@ -138,7 +140,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
     attackerStats.damageDealt += chip;
     buildMeter(attacker, CONFIG.meterOnHitDealt * 0.5);
     gainOnBlock(defender); 
-    spawnDamageNumber(cx, cy - 30, `${chip}`, "#9fb2c8", "#38e1ff", 26);
+    spawnDamageNumber(cx, cy - 30, `${chip}`, "#9fb2c8", "#38e1ff", 30, fx && fx.shotHold ? 1.2 : 0.9);
     if (fx) {
       fx.spawnSpark(cx, cy, "#38e1ff");
       fx.addShake(2, 0.12);
@@ -174,11 +176,12 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
 
   const numColor = isCounter ? "#ffd23f" : "#ffffff";
   const numGlow = isCounter ? "#ff5a2e" : "#ff2e63";
-  const numSize = move.heavy ? 52 : 40;
-  spawnDamageNumber(cx, cy - 34, `${damage}`, numColor, numGlow, numSize);
+  const numSize = move.heavy ? 62 : 48;
+  spawnDamageNumber(cx, cy - 34, `${damage}`, numColor, numGlow, numSize, fx && fx.shotHold ? 1.2 : 0.9);
 
   if (fx) {
     fx.spawnImpactBurst(cx, cy, move.heavy ? 2 : 1);
+    if (isCounter && move.heavy && fx.triggerSweep) fx.triggerSweep("#ff2e63", fx.shotHold ? 1.2 : 0.7);
     fx.spawnSpark(cx, cy, isCounter ? "#ffd23f" : "#ffffff");
     fx.spawnDust(defender.x, CONFIG.floorY, move.heavy ? 10 : 5);
     fx.addShake(move.heavy ? 9 : 4, move.heavy ? 0.28 : 0.15);
