@@ -388,7 +388,7 @@ export function drawFighter(ctx, fighter, t, o) {
 
   const hipY = -H * 0.50 + (isSuper && name === "BRUNO" ? 26 : 0) + (name === "BIMA" && st === "idle" ? 7 : 0);
   const shoulderY = -H * 0.82 + breathe * 0.6;
-  const headY = -H * 0.905 + breathe * 0.5 + (st === "hit" ? 6 * hitD : 0);
+  const headY = -H * 0.895 + breathe * 0.5 + (st === "hit" ? 6 * hitD : 0);
 
   // FIX5 legs: two-segment leg (thigh hip->knee, calf knee->ankle, boot).
   // leg2(hipX, footX, lift, kneeFwd, skinCalf): knee bends forward (+x).
@@ -815,19 +815,19 @@ export function drawFighter(ctx, fighter, t, o) {
   ctx.translate(0, headY);
   ctx.rotate(headTilt);
   ctx.fillStyle = pal.skin;
-  ctx.fillRect(-8, 4, 16, shoulderY - headY + 2);
+  ctx.fillRect(-10, 4, 20, shoulderY - headY + 2);
   ctx.fillStyle = "rgba(0,0,0,0.25)";
-  ctx.fillRect(-8, 4, 16, 5);
+  ctx.fillRect(-10, 4, 20, 5);
   drawFace(ctx, name, pal, 0, -headR * 0.5, headR, mood);
   ctx.restore();
 
   ctx.restore();
 
   if (fighter.hitFlashT > 0) {
-    const a = Math.min(0.42, (fighter.hitFlashT / 0.22) * 0.42);
+    const a = Math.min(0.30, (fighter.hitFlashT / 0.22) * 0.30);
     ctx.fillStyle = `rgba(255,255,255,${a})`;
     ctx.beginPath();
-    ctx.ellipse(fighter.x, feetY - H * 0.5, toW * 0.48, H * 0.46, fighter.facing * (st === "hit" ? -0.2 : 0), 0, Math.PI * 2);
+    ctx.ellipse(fighter.x, feetY - H * 0.5, toW * 0.40, H * 0.38, fighter.facing * (st === "hit" ? -0.2 : 0), 0, Math.PI * 2);
     ctx.fill();
   }
 
