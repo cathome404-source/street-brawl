@@ -11,8 +11,8 @@ export const CONFIG = {
   gravity: 2400, // px per second squared
 
   // Fighter
-  fighterWidth: 90,
-  fighterHeight: 210,
+  fighterWidth: 110,
+  fighterHeight: 240,
   maxHp: 100,
 
   // Rounds / timer
