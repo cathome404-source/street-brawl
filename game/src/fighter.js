@@ -95,6 +95,7 @@ export function createFighter(defName, x, facing) {
     koT: 0, 
     tauntCompleted: false, 
     superT: 0, 
+    superLunge: 0, 
     superName: "", 
   };
 }
@@ -154,6 +155,7 @@ export function getHurtbox(f) {
 
 export function updateFighter(f, dt, c) {
   f.stateT += dt;
+  if (f.state !== "super" && f.superLunge) f.superLunge = 0; // reset if super was interrupted
   f.walkAmp += (((f.moving && f.state === "walk") ? 1 : 0) - (f.walkAmp || 0)) * Math.min(1, dt * 10);
   if (f.blockFlashT > 0) f.blockFlashT -= dt;
   if (f.hitFlashT > 0) f.hitFlashT -= dt;
@@ -188,11 +190,20 @@ export function updateFighter(f, dt, c) {
 
   if (f.state === "super") {
     f.superT -= dt;
+    // FIX5b: BIMA super dashes — one 12px lunge per hit (hitIdx 0..4), tracking
+    // the defender's knockback recoil (~36px over the super) so BIMA stays
+    // glued without passing through. Damage/hits/meter untouched (meter.js).
+    if (f.name === "BIMA") {
+      const idx = Math.min(4, Math.floor((f.stateT || 0) / 0.12));
+      const done = f.superLunge || 0;
+      if (idx > done) { f.x += f.facing * 12 * (idx - done); f.superLunge = idx; }
+    }
     if (!f.grounded) applyGravity(f, dt);
     if (f.superT <= 0 && f.grounded) {
       f.state = "idle";
       f.stateT = 0;
       f.superName = "";
+      f.superLunge = 0;
     }
     return;
   }

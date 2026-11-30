@@ -468,6 +468,8 @@ export function drawFighter(ctx, fighter, t, o) {
     ctx.beginPath();
     ctx.arc(-shW * 0.2, shoulderY + 30 + Math.sin(t * 6) * 4, 12, 0, Math.PI * 2);
     ctx.fill();
+  } else if (isSuper && name === "BIMA" && hitIdx % 2 === 1) {
+    // FIX5b: rear arm is the punching arm this hit (cross) — drawn below.
   } else {
     arm2(-shW * 0.42, shoulderY + 10, -shW * 0.42 - 8, shoulderY + 58, -10, 12, name === "RAKA" ? "#b57a4a" : pal.dark);
   }
@@ -663,11 +665,19 @@ export function drawFighter(ctx, fighter, t, o) {
   if (isJab || (isSuper && name !== "MIRA" && name !== "BRUNO")) {
     const rakaSuper = isSuper && name === "RAKA";
     const bimaSuper = isSuper && name === "BIMA";
+    const bimaCross = bimaSuper && hitIdx % 2 === 1; // FIX5b: odd hits = rear-arm cross
     const reach = 34 + ext * 62 + (rakaSuper ? 26 : 0) + (bimaSuper && hitIdx % 2 ? -18 : 0);
     const punchY = rakaSuper ? shoulderY - 48 : bimaSuper ? shoulderY + (hitIdx % 2 ? 46 : 26) : shoulderY + 26;
     const punchAng = rakaSuper ? -1.05 : -0.06;
     const fistR = rakaSuper ? 8 : 6;
-    arm2(shW * 0.40, shoulderY + 10, shW * 0.40 + reach, punchY, rakaSuper ? 12 : (1 - ext) * 16 + 2, rakaSuper ? 15 : 12, pal.skin);
+    const punchX = shW * 0.40 + reach - (bimaCross ? 8 : 0);
+    if (bimaCross) {
+      arm2(-shW * 0.42, shoulderY + 10, punchX, punchY, 8, 12, pal.skin);
+      arm2(shW * 0.40, shoulderY + 8, shW * 0.52, guardY, 10, 12, pal.skin);
+      fist(shW * 0.52, guardY, 5, 0.3);
+    } else {
+      arm2(shW * 0.40, shoulderY + 10, shW * 0.40 + reach, punchY, rakaSuper ? 12 : (1 - ext) * 16 + 2, rakaSuper ? 15 : 12, pal.skin);
+    }
     if (rakaSuper) {
       ctx.strokeStyle = "rgba(255,255,255,0.85)";
       ctx.lineWidth = 3;
@@ -679,7 +689,7 @@ export function drawFighter(ctx, fighter, t, o) {
         ctx.stroke();
       }
     }
-    fist(shW * 0.40 + reach, punchY - 2, fistR, punchAng + 1.57);
+    fist(punchX, punchY - 2, fistR, punchAng + 1.57);
     if (isSuper) {
       ctx.save();
       ctx.strokeStyle = pal.glow;
