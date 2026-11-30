@@ -40,7 +40,7 @@ function buildLayer(count, minH, maxH, seedOff) {
       }
     }
     const lit = windows.filter((win) => win.lit);
-    const pCh = seedOff === 2 ? 0.9 : seedOff === 3 ? 0.6 : 0;
+    const pCh = 0; // REDRAW: tidak ada siluet orang di jendela (pita fighter)
     if (pCh && lit.length > 2 && r() < pCh) {
       const big = () => {
         const w = lit[Math.floor(r() * lit.length)];
@@ -66,12 +66,12 @@ const LAYER_MID = buildLayer(6, 190, 400, 2);
 const LAYER_NEAR = buildLayer(5, 260, 470, 3);
 
 const SIGNS = [
-  { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0 },
-  { text: "RAMEN", x: 30, y: 406, size: 26, color: "#ffd23f", phase: 1.3 },
-  { text: "24H", x: 1120, y: 250, size: 30, color: "#38e1ff", phase: 2.1 },
-  { text: "FIGHT CLUB", x: 1000, y: 300, size: 24, color: "#ff7a3c", phase: 0.7 },
-  { text: "BAR", x: 600, y: 150, size: 22, color: "#ff5ea8", phase: 3.9 },
-  { text: "GYM", x: 256, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
+  { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0, bright: true },
+  { text: "RAMEN", x: 30, y: 406, size: 26, color: "#ffd23f", phase: 1.3, bright: false },
+  { text: "24H", x: 1120, y: 250, size: 30, color: "#38e1ff", phase: 2.1, bright: false },
+  { text: "FIGHT CLUB", x: 1000, y: 300, size: 24, color: "#ff7a3c", phase: 0.7, bright: true },
+  { text: "BAR", x: 600, y: 150, size: 22, color: "#ff5ea8", phase: 3.9, bright: false },
+  { text: "GYM", x: 256, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true, bright: false },
 ];
 
 const CROWD = [];
@@ -336,9 +336,12 @@ function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
       ctx.fillRect(b.x + b.w * 0.2, floorY - b.h - 14, 20, 14);
       ctx.fillRect(b.x + b.w * 0.2 + 4, floorY - b.h - 18, 12, 4);
     }
+    let wi = 0;
     for (const w of b.windows) {
       if (!w.lit) continue;
-      ctx.globalAlpha = windowAlpha;
+      wi++;
+      if (wi % 2 === 1) continue; // REDRAW: jumlah jendela menyala -50%
+      ctx.globalAlpha = windowAlpha * 0.5; // REDRAW: alpha 0,5
       ctx.fillStyle = w.warm ? "#ffd76a" : "#9fd8ff";
       ctx.fillRect(w.x, w.y, w.w, w.h);
       if (w.person) {
@@ -461,7 +464,7 @@ function drawNeonSign(ctx, sign, t) {
     if (hash < 0.16) a *= 0.15;
   }
   ctx.save();
-  ctx.globalAlpha = a;
+  ctx.globalAlpha = a * (sign.bright ? 0.55 : 0.3); // REDRAW: 2 cerah, sisanya redup
   ctx.font = `bold ${sign.size}px sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -511,28 +514,33 @@ function drawCrowd(ctx, state) {
   ctx.fillRect(0, baseY + 34, CONFIG.width, 5);
 
   for (const person of CROWD) {
+    // REDRAW: kerumunan = siluet gelap (penonton, bukan peserta)
+    const shirt = "#23232e";
+    const skin = "#2a2018";
     const cheer = state.cheerT > 0 ? 30 + person.jumpVar * 16 : 3 * state.excitement;
     const jump = Math.abs(Math.sin(state.t * 3 + person.phase)) * (cheer + person.hop);
     const bob = Math.sin(state.t * 1.6 + person.phase) * 2;
     const y = baseY - jump - bob;
     const h = person.type === 0 ? person.h + 14 : person.type === 1 ? person.h - 12 : person.h;
     const halfW = person.type === 3 ? 19 : person.type === 1 ? 14 : 17;
-    ctx.fillStyle = person.shirt;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = shirt;
     ctx.beginPath();
     ctx.ellipse(person.x, y + h - 12, halfW, 14, 0, Math.PI, 0);
     ctx.fill();
-    ctx.fillStyle = person.skin;
+    ctx.fillStyle = skin;
     ctx.beginPath();
     ctx.arc(person.x, y + h - 30, 10, 0, Math.PI * 2);
     ctx.fill();
     if (person.type === 2) {
-      ctx.fillStyle = person.shirt;
+      ctx.fillStyle = shirt;
       ctx.fillRect(person.x - 11, y + h - 40, 24, 4);
       ctx.beginPath();
       ctx.arc(person.x, y + h - 34, 10, Math.PI, 0);
       ctx.fill();
     } else if (person.type === 3) {
-      ctx.fillStyle = person.shirt;
+      ctx.fillStyle = shirt;
       ctx.beginPath();
       ctx.moveTo(person.x - 11, y + h - 26);
       ctx.quadraticCurveTo(person.x, y + h - 46, person.x + 11, y + h - 26);
@@ -541,7 +549,7 @@ function drawCrowd(ctx, state) {
     }
     if (person.arm) {
       const lift = state.cheerT > 0 ? 18 : 8;
-      ctx.strokeStyle = person.shirt;
+      ctx.strokeStyle = shirt;
       ctx.lineWidth = 6;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -554,7 +562,7 @@ function drawCrowd(ctx, state) {
         ctx.lineTo(person.x - 22, y + h - 44 - lift);
         ctx.stroke();
       }
-      ctx.fillStyle = person.skin;
+      ctx.fillStyle = skin;
       ctx.beginPath();
       ctx.arc(person.x + 22, y + h - 46 - lift, 4, 0, Math.PI * 2);
       ctx.fill();
@@ -572,9 +580,9 @@ function drawCrowd(ctx, state) {
     if (person.phone) {
       const px = person.x + 16;
       const py = y + h - 56 + Math.sin(state.t * 2 + person.phoneArm) * 3;
-      ctx.fillStyle = "#e8f6ff";
-      ctx.shadowColor = "#9fd8ff";
-      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#4a5a6a";
+      ctx.shadowColor = "#4a5a6a";
+      ctx.shadowBlur = 0;
       ctx.fillRect(px - 5, py - 8, 11, 16);
       ctx.shadowBlur = 0;
       if (person.flash) {
@@ -602,6 +610,7 @@ function drawCrowd(ctx, state) {
         }
       }
     }
+    ctx.restore();
   }
 }
 
@@ -836,10 +845,13 @@ export function drawStage(ctx, t, state) {
   ctx.beginPath();
   ctx.arc(1080, 104, 68, 0, Math.PI * 2);
   ctx.fill();
+  ctx.save();
+  ctx.globalAlpha = 0.8;
   ctx.fillStyle = "#f5eeda";
   ctx.beginPath();
   ctx.arc(1080, 104, 44, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
   ctx.fillStyle = "#d9d2b8";
   ctx.beginPath();
   ctx.arc(1066, 96, 8, 0, Math.PI * 2);
@@ -869,8 +881,8 @@ export function drawStage(ctx, t, state) {
   drawCrowd(ctx, state);
 
   const street = ctx.createLinearGradient(0, floorY, 0, height);
-  street.addColorStop(0, "#2a2531");
-  street.addColorStop(1, "#0d0c12");
+  street.addColorStop(0, "#1e1a24"); // REDRAW: lantai digelapkan
+  street.addColorStop(1, "#0a090e");
   ctx.fillStyle = street;
   ctx.fillRect(0, floorY, width, height - floorY);
 
@@ -884,7 +896,7 @@ export function drawStage(ctx, t, state) {
   ];
   for (const r of reflections) {
     const g = ctx.createLinearGradient(0, floorY, 0, floorY + 84);
-    g.addColorStop(0, r.color + "55");
+    g.addColorStop(0, r.color + "33"); // REDRAW: refleksi diredupkan
     g.addColorStop(1, r.color + "00");
     ctx.fillStyle = g;
     ctx.fillRect(r.x, floorY, r.w, 84);
@@ -931,12 +943,18 @@ export function drawStage(ctx, t, state) {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  ctx.save();
+  ctx.globalAlpha = 0.6; // REDRAW: mobil diredupkan 40%
   drawParkedCar(ctx);
+  ctx.restore();
   drawStreetProps(ctx);
   drawCrates(ctx, state);
   drawCrateDebris(ctx, state);
   drawPickups(ctx, state);
+  ctx.save();
+  ctx.globalAlpha = 0.6; // REDRAW: mobil lewat diredupkan 40%
   drawPassingCar(ctx, state);
+  ctx.restore();
 
   for (const puff of state.steam) {
     ctx.fillStyle = `rgba(200,205,220,${0.16 * (1 - puff.life)})`;
@@ -972,6 +990,19 @@ export function drawStage(ctx, t, state) {
     ctx.lineTo(drop.x - 4, drop.y + drop.len);
   }
   ctx.stroke();
+
+  // REDRAW: spotlight — terang di tengah arena, gelap di tepi + atas layar.
+  const spot = ctx.createRadialGradient(640, 380, 60, 640, 380, 520);
+  spot.addColorStop(0, "rgba(0,0,0,0)");
+  spot.addColorStop(0.6, "rgba(0,0,0,0.12)");
+  spot.addColorStop(1, "rgba(0,0,0,0.65)");
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, width, height);
+  const topDim = ctx.createLinearGradient(0, 0, 0, 200);
+  topDim.addColorStop(0, "rgba(0,0,0,0.4)");
+  topDim.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = topDim;
+  ctx.fillRect(0, 0, width, 200);
 }
 
 export function drawStageLight(ctx, state) {

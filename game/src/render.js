@@ -1,6 +1,7 @@
 
 import { CONFIG } from "./config.js";
-import { attackPhase } from "./fighter.js";
+import { attackPhase, FIGHTER_DEFS } from "./fighter.js";
+import { solvePose, drawFigure, figureProps, VISUAL_SCALE } from "./figure.js";
 import { drawSuperAura } from "./effects.js";
 
 const PALETTES = {
@@ -327,514 +328,75 @@ export function drawFighter(ctx, fighter, t, o) {
   o = o || {};
   const { floorY } = CONFIG;
   const pal = palette(fighter);
-  const vis = fighter.def.visual || {};
-  const H = fighter.height; 
-  const W = fighter.width; 
-  const shW = W * (vis.shoulder ?? 1) * 0.5;
-  const toW = W * (vis.torso ?? 1) * 0.55;
-  const legBulk = vis.legBulk ?? 1;
-  const headR = 15.5 * (vis.head ?? 1);
+  const H = fighter.height;
+  const W = fighter.width;
   const feetY = o.feetY != null ? o.feetY : floorY + fighter.yOffset;
-  const mu = vis.muscle ?? 1;
-  const breathe = Math.sin(t * 2.2) * 3.2;
-  const breathe2 = Math.sin(t * 2.2 + 1.3) * 3.4;
-  const moving = fighter.moving;
-  const walk = fighter.walkPhase || 0;
-  const wAmp = fighter.walkAmp ?? 0;
-  const s1 = Math.sin(walk), c1 = Math.cos(walk);
-  const armSwing = moving ? s1 * 9 : 0;
-  const airborne = !fighter.grounded;
-
   const st = o.pose || fighter.state || "idle";
-  const phase = attackPhase(fighter);
-  const isJab = st === "attack" && fighter.attack && fighter.attack.kind === "jab";
-  const isKick = st === "attack" && fighter.attack && fighter.attack.kind === "kick";
-  const isSuper = st === "super"; 
-  const name = fighter.name;
-  const wide = name === "BIMA" ? 7 : 0;
-  const af = fighter.attack ? fighter.attack.frame : 0;
-  const am = fighter.attack ? fighter.attack.move : null;
-  let ext = isSuper ? 1 : 0, twist = 0;
-  if (st === "attack" && am) {
-    const p = (x, n) => Math.max(0, Math.min(1, x / n));
-    if (phase === "startup") { const q = p(af, am.startup); ext = -0.28 * q; twist = -0.12 * q; }
-    else if (phase === "active") { const q = p(af - am.startup, am.active); ext = 0.92 + 0.08 * (1 - (1 - q) * (1 - q)); twist = 0.10 + 0.04 * q; }
-    else { const q = p(af - am.startup - am.active, am.recovery); ext = 0.35 - 0.14 * Math.sin(q * Math.PI); twist = -0.05 * (1 - q); }
+  const pr = figureProps(fighter.name);
+  const mood = st === "ko" ? "ko" : st === "hit" ? "hit" : st === "taunt" ? "taunt" : st === "super" ? "super" : "idle";
+
+  // KO: jatuh menjauhi penyerang, tapi ke arah tengah kalau dekat tepi layar.
+  let fallFlip = false;
+  if (st === "ko") {
+    if (fighter.facing === 1 && fighter.x < 340) fallFlip = true;
+    if (fighter.facing === -1 && fighter.x > CONFIG.width - 340) fallFlip = true;
   }
-  const hitIdx = isSuper && name === "BIMA" ? Math.min(4, Math.floor((fighter.stateT || 0) / 0.12)) : 0;
-  const hitD = st === "hit" ? Math.exp(-(fighter.stateT || 0) * 5) : 1;
-  const koP = st === "ko" ? Math.min(1, (fighter.koT || 0) / 0.7) : 0;
-  const koE = koP * koP * (3 - 2 * koP);
-  const mood = st === "ko" ? "ko" : st === "hit" ? "hit" : st === "taunt" ? "taunt" : isSuper ? "super" : "idle";
 
   if (!o.noShadow) {
-    const shadowScale = fighter.grounded ? 1 : 0.6;
+    const spanVisual = pr.shoulderSpan * VISUAL_SCALE;
     ctx.fillStyle = "rgba(0,0,0,0.5)";
     ctx.beginPath();
-    if (st === "ko") ctx.ellipse(fighter.x - fighter.facing * 60, floorY + 8, W * 0.9, 10, 0, 0, Math.PI * 2);
-    else ctx.ellipse(fighter.x, floorY + 8, W * 0.55 * shadowScale, 9, 0, 0, Math.PI * 2);
+    if (st === "ko") ctx.ellipse(fighter.x - fighter.facing * 100, floorY + 8, H * 0.45, 10, 0, 0, Math.PI * 2);
+    else ctx.ellipse(fighter.x, floorY + 8, spanVisual * 0.35 * (fighter.grounded ? 1 : 0.6), 9, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  drawSuperAura(ctx, fighter);
+  drawSuperAura(ctx, fighter, VISUAL_SCALE);
 
-  const bobY = st === "idle" ? Math.sin(t * 2.2) * 1.5 : 0;
-  const sq = (fighter.landT || 0) > 0 ? Math.sin((fighter.landT / 0.28) * Math.PI) * 0.07 : 0;
+  // squash 12% saat mendarat (landT 0,28 dtk, visual-only)
+  const sq = (fighter.landT || 0) > 0 ? Math.sin(((fighter.landT || 0) / 0.28) * Math.PI) * 0.12 : 0;
+  const pose = solvePose(fighter, t, { pose: o.pose, fallFlip });
   ctx.save();
-  ctx.translate(fighter.x, feetY + bobY);
-  ctx.scale(fighter.facing * (o.scale || 1) * (1 + sq), (o.scale || 1) * (1 - sq));
-  const lean = st === "ko" ? -1.45 * koE : st === "hit" ? -0.28 * hitD : st === "taunt" ? -0.10 : isSuper && name === "RAKA" ? -0.14 : isSuper && name === "BIMA" ? (hitIdx % 2 ? 0.14 : 0.05) : moving ? 0.10 : 0.06;
-  ctx.rotate(st === "ko" ? lean : lean * 0.55 + (vis.hunch || 0) * 0.5 + twist);
-
-  const hipY = -H * 0.50 + (isSuper && name === "BRUNO" ? 26 : 0) + (name === "BIMA" && st === "idle" ? 7 : 0);
-  const shoulderY = -H * 0.82 + breathe * 0.6;
-  const headY = -H * 0.895 + breathe * 0.5 + (st === "hit" ? 6 * hitD : 0);
-
-  // FIX5 legs: two-segment leg (thigh hip->knee, calf knee->ankle, boot).
-  // leg2(hipX, footX, lift, kneeFwd, skinCalf): knee bends forward (+x).
-  const leg2=(hx,fx,lf,kf,sk)=>{const hy=hipY+6,ay=-8-lf,kx=(hx+fx)/2+kf,ky=(hy+ay)/2-4;
-  ctx.strokeStyle=pal.pants;ctx.lineCap="round";
-  ctx.lineWidth=13*legBulk;ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(kx,ky);ctx.stroke();
-  ctx.strokeStyle=sk?pal.skin:pal.pants;ctx.lineWidth=10*legBulk;
-  ctx.beginPath();ctx.moveTo(kx,ky);ctx.lineTo(fx,ay);ctx.stroke();
-  ctx.fillStyle=pal.pants;ctx.beginPath();ctx.ellipse((hx+kx)/2+3,(hy+ky)/2,7*legBulk,10*legBulk,0.3,0,7);ctx.fill();
-  ctx.fillStyle=sk?pal.skin:pal.pants;ctx.beginPath();ctx.ellipse((kx+fx)/2,(ky+ay)/2,5*legBulk,8*legBulk,0,0,7);ctx.fill();
-  ctx.fillStyle="rgba(0,0,0,0.3)";ctx.beginPath();ctx.ellipse(kx,ky+3,6*legBulk,4,0,0,7);ctx.fill();
-  if(name==="BIMA"||name==="BRUNO"){ctx.fillStyle=name==="BIMA"?pal.accent:"#3a3f46";ctx.beginPath();ctx.ellipse(kx,ky,7,4,0,0,7);ctx.fill();}
-  const bw=name==="BRUNO"?30:name==="MIRA"?24:27;
-  ctx.fillStyle="#17171c";ctx.beginPath();ctx.roundRect(fx-bw/2,-15-lf,bw+6,14,4);ctx.fill();
-  ctx.fillStyle="rgba(255,255,255,0.16)";ctx.fillRect(fx-bw/2+1,-14-lf,bw-4,3);
-  ctx.fillStyle=pal.accent;ctx.fillRect(fx-bw/2,-4-lf,bw+6,3);};
-  // FIX5 arms: two-segment arm (upper shoulder->elbow, fore elbow->fist).
-  // arm2(sx,sy,fx,fy,bend,wd,col): bend>0 elbow drops below the line.
-  const arm2=(sx,sy,fx,fy,bd,wd,col)=>{const mx=(sx+fx)/2,my=(sy+fy)/2,dx=fx-sx,dy=fy-sy,L=Math.hypot(dx,dy)||1,ex=mx-dy/L*bd,ey=my+dx/L*bd;
-  ctx.strokeStyle=col;ctx.lineCap="round";
-  ctx.lineWidth=wd;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();
-  ctx.lineWidth=wd-2;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(fx,fy);ctx.stroke();
-  ctx.fillStyle=pal.skin;ctx.beginPath();ctx.arc(fx,fy,wd*0.55,0,7);ctx.fill();};
-  const swA = s1 * 30 * wAmp, swB = -s1 * 30 * wAmp;
-  const lfA = Math.max(0, -c1) * 16 * wAmp, lfB = Math.max(0, c1) * 16 * wAmp;
-  if (airborne && isSuper && name === "RAKA") {
-    leg2(-18, -18, 0, 2);
-    leg2(18, 38, 30, 22, 1);
-  } else if (airborne) {
-    const vy = fighter.vy || 0;
-    if (vy < -150) { leg2(-14, -2, 46, 16); leg2(14, 26, 42, 14); }
-    else if (vy > 150) { leg2(-14, -20, 2, 4); leg2(14, 20, 4, 6); }
-    else { leg2(-14, -24, 10, 6); leg2(14, 26, 8, 8); }
-  } else if (isKick) {
-    if (phase === "startup") {
-      leg2(-18, -18, 0, 2);
-      leg2(18, 36, 36, 24, name === "RAKA" ? 1 : 0);
-    } else {
-      const drop = phase === "recovery" ? 10 : 0;
-      leg2(-18, -18, 0, 2);
-      leg2(-8, 58 + ext * 44, 88 + drop, 4);
-    }
-  } else if (isSuper && name === "MIRA") {
-    leg2(-18, -18, 0, 2);
-    leg2(0, 82, 150, 8);
-  } else if (st === "ko") {
-    leg2(-16, -24, 2, 16);
-    leg2(16, 28, 2, 18);
-  } else if (isSuper && name === "BIMA") {
-    leg2(-16 - wide, -16 - wide + (hitIdx % 2 ? -8 : 10), 0, 6);
-    leg2(16 + wide, 16 + wide + (hitIdx % 2 ? 12 : -6), hitIdx % 2 ? 6 : 0, 8);
-  } else {
-    leg2(-16 - wide, -16 - wide + swA, lfA, 4 + lfA * 0.5);
-    leg2(18 + wide, 18 + wide + swB, lfB, 4 + lfB * 0.5);
-  }
-
-  if (st === "block") {
-    ctx.fillStyle = pal.dark;
-    ctx.beginPath();
-    ctx.ellipse(-shW * 0.30, shoulderY + 30, 12, 34, 0.9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.arc(-shW * 0.30 + 12, shoulderY + 6, 11, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (st === "ko") {
-    ctx.fillStyle = pal.dark;
-    ctx.beginPath();
-    ctx.ellipse(-shW * 0.5, shoulderY + 44, 30, 11, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.arc(-shW * 0.5 - 28, shoulderY + 52, 10, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (st === "taunt" && name === "BRUNO") {
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.arc(-shW * 0.2, shoulderY + 30 + Math.sin(t * 6) * 4, 12, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (isSuper && name === "BIMA" && hitIdx % 2 === 1) {
-    // FIX5b: rear arm is the punching arm this hit (cross) — drawn below.
-  } else {
-    arm2(-shW * 0.42, shoulderY + 10, -shW * 0.42 - 8, shoulderY + 58, -10, 12, name === "RAKA" ? "#b57a4a" : pal.dark);
-  }
-
-  const sk = name === "RAKA";
-  const chest = ctx.createLinearGradient(0, shoulderY, 0, hipY);
-  chest.addColorStop(0, sk ? "#e8b98a" : pal.light);
-  chest.addColorStop(0.45, sk ? pal.skin : pal.main);
-  chest.addColorStop(1, sk ? "#a06a3f" : pal.dark);
-  const waistY = (shoulderY + hipY) / 2 + 4;
-  const twX = moving ? s1 * 3 : st === "attack" ? twist * 30 : st === "hit" ? -4 * hitD : 0;
-  ctx.save(); ctx.translate(twX, 0);
-  ctx.fillStyle = chest;
-  ctx.beginPath();
-  ctx.moveTo(-toW * 0.50, shoulderY + 6);
-  ctx.lineTo(toW * 0.44, shoulderY + 2);
-  ctx.lineTo(toW * 0.36, waistY);
-  ctx.lineTo(-toW * 0.38, waistY);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.save(); ctx.translate(-twX * 0.5, 0);
-  ctx.fillStyle = chest;
-  ctx.beginPath();
-  ctx.moveTo(-toW * 0.38, waistY);
-  ctx.lineTo(toW * 0.36, waistY);
-  ctx.lineTo(toW * 0.42, hipY + 6);
-  ctx.lineTo(-toW * 0.44, hipY + 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.fillRect(-toW * 0.38, waistY - 2, toW * 0.74, 4);
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.beginPath();
-  ctx.moveTo(-toW * 0.52, shoulderY + 6);
-  ctx.lineTo(-toW * 0.34, shoulderY + 4);
-  ctx.lineTo(-toW * 0.30, hipY + 6);
-  ctx.lineTo(-toW * 0.44, hipY + 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.16)";
-  ctx.beginPath();
-  ctx.moveTo(toW * 0.30, shoulderY + 4);
-  ctx.lineTo(toW * 0.46, shoulderY + 2);
-  ctx.lineTo(toW * 0.40, hipY + 6);
-  ctx.lineTo(toW * 0.28, hipY + 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.30)";
-  ctx.beginPath();
-  ctx.ellipse(-toW * 0.17, shoulderY + 40 + breathe * 0.4, toW * 0.16, 7 * mu, 0.12, 0, Math.PI * 2);
-  ctx.ellipse(toW * 0.15, shoulderY + 38 + breathe * 0.4, toW * 0.15, 7 * mu, -0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.20)";
-  ctx.beginPath();
-  ctx.ellipse(-toW * 0.18, shoulderY + 26 + breathe * 0.4, toW * 0.13, 6 * mu, 0.1, 0, Math.PI * 2);
-  ctx.ellipse(toW * 0.16, shoulderY + 24 + breathe * 0.4, toW * 0.12, 6 * mu, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.45)";
-  ctx.lineWidth = 2 + mu;
-  ctx.beginPath();
-  ctx.moveTo(-toW * 0.30, shoulderY + 34 + breathe * 0.4);
-  ctx.quadraticCurveTo(0, shoulderY + 44 + breathe * 0.4, toW * 0.28, shoulderY + 32 + breathe * 0.4);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(0,0,0,0.32)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, shoulderY + 46);
-  ctx.lineTo(0, hipY - 6);
-  for (let k = 0; k < 3; k++) {
-    const ay = shoulderY + 58 + k * 18;
-    ctx.moveTo(-toW * 0.20, ay);
-    ctx.quadraticCurveTo(0, ay + 5, toW * 0.18, ay);
-  }
-  ctx.stroke();
-  ctx.fillStyle = "rgba(0,0,0,0.30)";
-  ctx.beginPath();
-  ctx.moveTo(-toW * 0.52, shoulderY + 6);
-  ctx.lineTo(-toW * 0.30, shoulderY + 4);
-  ctx.lineTo(-toW * 0.22, hipY + 6);
-  ctx.lineTo(-toW * 0.44, hipY + 6);
-  ctx.closePath();
-  ctx.fill();
-  if (name === "RAKA") {
-    ctx.fillStyle = pal.accent;
-    ctx.fillRect(-toW * 0.46, hipY - 8, toW * 0.88, 7);
-  } else if (name === "BIMA") {
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.beginPath();
-    ctx.roundRect(-toW * 0.26, shoulderY + 10, toW * 0.52, 84, 6);
-    ctx.fill();
-    ctx.fillStyle = pal.accent;
-    for (let k = 0; k < 3; k++) {
-      const my = shoulderY + 28 + k * 26;
-      ctx.beginPath();
-      ctx.moveTo(0, my - 8);
-      ctx.lineTo(7, my);
-      ctx.lineTo(0, my + 8);
-      ctx.lineTo(-7, my);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(-toW * 0.3, my, 2.4, 0, Math.PI * 2);
-      ctx.arc(toW * 0.3, my, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (name === "MIRA") {
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fillRect(-toW * 0.52, shoulderY + 10, toW * 0.12, hipY - shoulderY - 6);
-    ctx.fillStyle = pal.extra;
-    ctx.fillRect(-toW * 0.44, shoulderY + 30, toW * 0.86, 7);
-    ctx.fillRect(-toW * 0.44, shoulderY + 52, toW * 0.86, 7);
-    ctx.fillStyle = "#2f8f3a";
-    ctx.fillRect(-toW * 0.46, hipY - 8, toW * 0.9, 12);
-    ctx.fillStyle = pal.accent;
-    ctx.fillRect(-toW * 0.06, hipY - 8, 10, 12);
-  } else {
-    ctx.fillStyle = "#2e2a1e";
-    ctx.fillRect(-toW * 0.42, shoulderY + 2, toW * 0.2, 44);
-    ctx.fillRect(toW * 0.22, shoulderY + 2, toW * 0.2, 44);
-    ctx.fillStyle = pal.accent;
-    ctx.beginPath();
-    ctx.moveTo(0, shoulderY + 34);
-    ctx.lineTo(toW * 0.09, shoulderY + 46);
-    ctx.lineTo(0, shoulderY + 58);
-    ctx.lineTo(-toW * 0.09, shoulderY + 46);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.4)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-toW * 0.4, hipY + 2);
-    ctx.lineTo(-toW * 0.28, hipY + 8);
-    ctx.lineTo(-toW * 0.14, hipY + 1);
-    ctx.lineTo(0, hipY + 8);
-    ctx.lineTo(toW * 0.16, hipY + 1);
-    ctx.lineTo(toW * 0.3, hipY + 8);
-    ctx.lineTo(toW * 0.4, hipY + 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#111116";
-  ctx.fillRect(-toW * 0.46, hipY - 2, toW * 0.88, 12);
-  ctx.fillStyle = pal.accent;
-  if (name === "BIMA") {
-    ctx.beginPath();
-    ctx.moveTo(0, hipY - 2);
-    ctx.lineTo(9, hipY + 4);
-    ctx.lineTo(0, hipY + 10);
-    ctx.lineTo(-9, hipY + 4);
-    ctx.closePath();
-    ctx.fill();
-  } else if (name === "MIRA") {
-    ctx.beginPath();
-    ctx.ellipse(0, hipY + 4, 10, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillRect(-8, hipY, 16, 8);
-  }
-
-  ctx.fillStyle = name === "RAKA" ? pal.skin : pal.main;
-  ctx.beginPath();
-  ctx.arc(-shW * 0.44, shoulderY + 8, shW * 0.17, 0, Math.PI * 2);
-  ctx.arc(shW * 0.44, shoulderY + 8, shW * 0.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = pal.light;
-  ctx.beginPath();
-  ctx.arc(shW * 0.44, shoulderY + 2, shW * 0.10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.25)";
-  ctx.beginPath();
-  ctx.ellipse(shW * 0.44, shoulderY + 24, shW * 0.11, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.22)";
-  ctx.beginPath();
-  ctx.moveTo(-shW * 0.2, shoulderY + 2);
-  ctx.lineTo(shW * 0.2, shoulderY + 2);
-  ctx.lineTo(shW * 0.12, shoulderY + 16);
-  ctx.lineTo(-shW * 0.12, shoulderY + 16);
-  ctx.closePath();
-  ctx.fill();
-
-  const guardY = airborne ? shoulderY - 6 : shoulderY + 18 + armSwing * 0.5 + breathe2 * 0.5;
-  const fist=(x,y,r,a)=>{ctx.save();ctx.translate(x,y);ctx.rotate(a);
-    ctx.fillStyle=name==="RAKA"?pal.extra:pal.skin;ctx.beginPath();ctx.ellipse(0,0,r+2,r-1,0,0,7);
-    ctx.arc(-r*.55,-r*.92,r*.42,0,7);ctx.arc(r*.05,-r*1.02,r*.45,0,7);ctx.arc(r*.6,-r*.88,r*.4,0,7);ctx.fill();
-    ctx.strokeStyle="rgba(60,20,10,0.45)";ctx.lineWidth=2;ctx.stroke();
-    ctx.strokeStyle="rgba(0,0,0,0.45)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-r*.28,-r*.98);ctx.lineTo(-r*.22,-r*.58);ctx.moveTo(r*.32,-r*.98);ctx.lineTo(r*.28,-r*.58);ctx.stroke();
-    ctx.fillStyle="rgba(0,0,0,0.28)";ctx.beginPath();ctx.ellipse(0,r*.55,r*.8,r*.4,0,0,7);ctx.fill();
-    ctx.fillStyle=name==="RAKA"?pal.extra:pal.skin;ctx.beginPath();ctx.ellipse(r*.7,r*.4,r*.42,r*.26,.7,0,7);ctx.fill();
-    ctx.fillStyle=pal.light;ctx.beginPath();ctx.ellipse(-r*.25,-r*.55,r*.4,r*.2,-.3,0,7);ctx.fill();
-    ctx.strokeStyle=pal.extra;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-r*.8,r*.55);ctx.lineTo(r*.8,r*.55);ctx.stroke();ctx.restore();};
-  if (isJab || (isSuper && name !== "MIRA" && name !== "BRUNO")) {
-    const rakaSuper = isSuper && name === "RAKA";
-    const bimaSuper = isSuper && name === "BIMA";
-    const bimaCross = bimaSuper && hitIdx % 2 === 1; // FIX5b: odd hits = rear-arm cross
-    const reach = 34 + ext * 62 + (rakaSuper ? 26 : 0) + (bimaSuper && hitIdx % 2 ? -18 : 0);
-    const punchY = rakaSuper ? shoulderY - 48 : bimaSuper ? shoulderY + (hitIdx % 2 ? 46 : 26) : shoulderY + 26;
-    const punchAng = rakaSuper ? -1.05 : -0.06;
-    const fistR = rakaSuper ? 8 : 6;
-    const punchX = shW * 0.40 + reach - (bimaCross ? 8 : 0);
-    if (bimaCross) {
-      arm2(-shW * 0.42, shoulderY + 10, punchX, punchY, 8, 12, pal.skin);
-      arm2(shW * 0.40, shoulderY + 8, shW * 0.52, guardY, 10, 12, pal.skin);
-      fist(shW * 0.52, guardY, 5, 0.3);
-    } else {
-      arm2(shW * 0.40, shoulderY + 10, shW * 0.40 + reach, punchY, rakaSuper ? 12 : (1 - ext) * 16 + 2, rakaSuper ? 15 : 12, pal.skin);
-    }
-    if (rakaSuper) {
-      ctx.strokeStyle = "rgba(255,255,255,0.85)";
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 4; i++) {
-        const my = punchY - 26 + i * 13;
-        ctx.beginPath();
-        ctx.moveTo(shW * 0.40 + reach - 78, my);
-        ctx.lineTo(shW * 0.40 + reach - 44, my - 6);
-        ctx.stroke();
-      }
-    }
-    fist(punchX, punchY - 2, fistR, punchAng + 1.57);
-    if (isSuper) {
-      ctx.save();
-      ctx.strokeStyle = pal.glow;
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 18;
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 3; i++) {
-        const jx = shW * 0.40 + reach + 6 + i * 8;
-        ctx.beginPath();
-        ctx.moveTo(jx, punchY - 14 + i * 8);
-        ctx.lineTo(jx + 14, punchY - 8 + i * 8);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    if (isSuper && name === "BIMA") {
-      ctx.save();
-      ctx.strokeStyle = "#a7f3d0";
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(shW * 0.40 + reach, punchY - 10, 26, -1.2, 1.2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(shW * 0.40 + reach - 14, punchY + 6, 18, 2.0, 4.4);
-      ctx.stroke();
-      ctx.restore();
-    }
-  } else if (isSuper && name === "MIRA") {
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.ellipse(shW * 0.46, shoulderY + 6, 12, 30, -1.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(shW * 0.58, shoulderY - 16, 11, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (isSuper && name === "BRUNO") {
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.ellipse(shW * 0.34, shoulderY + 52, 13, 30, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(shW * 0.40, shoulderY + 78, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.extra;
-    ctx.beginPath();
-    ctx.arc(shW * 0.40, shoulderY + 78, 14, -0.6, 0.9);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = pal.extra;
-    ctx.stroke();
-  } else if (st === "block") {
-    arm2(shW * 0.34, shoulderY + 34, shW * 0.34 - 14, shoulderY + 2, -8, 12, pal.skin);
-    fist(shW * 0.34 - 14, shoulderY + 2, 5, -0.9);
-  } else if (st === "hit") {
-    arm2(shW * 0.42, shoulderY + 2, shW * 0.52, shoulderY - 30, 8, 12, pal.skin);
-    fist(shW * 0.52, shoulderY - 30, 5, -1.2);
-  } else if (st === "ko") {
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.ellipse(shW * 0.5, shoulderY + 52, 30, 11, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(shW * 0.5 + 28, shoulderY + 58, 10, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (st === "taunt") {
-    if (name === "RAKA") {
-      const bob = Math.sin(t * 8) * 4;
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.ellipse(shW * 0.46, shoulderY + 26, 34, 11, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(shW * 0.46 + 34, shoulderY + 22 + bob, 11, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (name === "BIMA") {
-      const wag = Math.sin(t * 10) * 8;
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.ellipse(shW * 0.44, shoulderY - 8, 12, 30, -0.9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(shW * 0.52 + wag, shoulderY - 34, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = pal.skin;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(shW * 0.52 + wag, shoulderY - 42);
-      ctx.lineTo(shW * 0.52 + wag + 6, shoulderY - 54);
-      ctx.stroke();
-    } else if (name === "MIRA") {
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.ellipse(-shW * 0.3, shoulderY - 10, 11, 28, 0.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(-shW * 0.36, shoulderY - 34, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.ellipse(shW * 0.44, shoulderY + 30, 12, 28, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(shW * 0.52, shoulderY + 52, 11, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const thump = Math.sin(t * 6) * 5;
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.arc(shW * 0.22, shoulderY + 30 + thump, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(shW * 0.18, shoulderY + 30, 12, 26, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    arm2(shW * 0.40, shoulderY + 8, shW * 0.52, guardY, 10, 12, pal.skin);
-    fist(shW * 0.52, guardY, 5, 0.3);
-  }
-
-  const headTilt = (st === "hit" ? -0.22 * hitD : st === "taunt" && name === "MIRA" ? -0.12 : st === "taunt" && name === "BIMA" ? 0.12 : 0) - (st === "ko" ? 0 : lean * 0.45);
-  ctx.save();
-  ctx.translate(0, headY);
-  ctx.rotate(headTilt);
-  ctx.fillStyle = pal.skin;
-  ctx.fillRect(-10, 4, 20, shoulderY - headY + 2);
-  ctx.fillStyle = "rgba(0,0,0,0.25)";
-  ctx.fillRect(-10, 4, 20, 5);
-  drawFace(ctx, name, pal, 0, -headR * 0.5, headR, mood);
+  ctx.translate(fighter.x, feetY);
+  ctx.scale(fighter.facing * (o.scale || 1) * VISUAL_SCALE * (1 + sq), (o.scale || 1) * VISUAL_SCALE * (1 - sq));
+  drawFigure(ctx, pose, pal, drawFace, { mood });
   ctx.restore();
 
-  ctx.restore();
-
+  // Hit: kilat putih penutup torso DIHAPUS. Ganti rim light + burst bintang
+  // 4 titik HANYA di titik kontak (tepi depan attack box).
   if (fighter.hitFlashT > 0) {
-    const a = Math.min(0.30, (fighter.hitFlashT / 0.22) * 0.30);
-    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    const a = Math.min(1, (fighter.hitFlashT || 0) / 0.22);
+    const rx = fighter.x + fighter.facing * (pr.shoulderSpan * 0.5 * VISUAL_SCALE * 0.9);
+    ctx.save();
+    ctx.globalAlpha = a * 0.9;
+    ctx.strokeStyle = "#fff3bf";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(fighter.x, feetY - H * 0.5, toW * 0.40, H * 0.38, fighter.facing * (st === "hit" ? -0.2 : 0), 0, Math.PI * 2);
+    ctx.moveTo(rx, feetY - H * VISUAL_SCALE * 0.85);
+    ctx.lineTo(rx, feetY - H * VISUAL_SCALE * 0.45);
+    ctx.stroke();
+    const bx = fighter.x + fighter.facing * (W / 2 + 12);
+    const by = feetY - H * VISUAL_SCALE * 0.62;
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const rad = i % 2 === 0 ? 14 : 5;
+      const px = bx + Math.cos(ang) * rad;
+      const py = by + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
 
+  // Kilat block: arc biru DI DEPAN lengan bawah, bukan di tengah badan.
   if (fighter.blockFlashT > 0) {
-    const a = Math.min(0.85, (fighter.blockFlashT / 0.25) * 0.85);
-    const gx = fighter.x + fighter.facing * (toW * 0.55);
-    const gy = feetY - H * 0.62;
+    const a = Math.min(0.85, ((fighter.blockFlashT || 0) / 0.25) * 0.85);
+    const gx = fighter.x + fighter.facing * (pr.shoulderSpan * 0.5 * VISUAL_SCALE + 16);
+    const gy = feetY - H * VISUAL_SCALE * 0.72;
     ctx.save();
     ctx.globalAlpha = a;
     ctx.strokeStyle = "#7df3ff";
@@ -851,7 +413,7 @@ export function drawFighter(ctx, fighter, t, o) {
     ctx.font = "bold 19px sans-serif";
     ctx.textAlign = "center";
     const lw = ctx.measureText(fighter.name).width + 18;
-    const ly = feetY - H - 36;
+    const ly = feetY - H * VISUAL_SCALE - 16;
     ctx.fillStyle = "rgba(8,8,16,0.68)";
     ctx.beginPath();
     ctx.roundRect(fighter.x - lw / 2, ly - 20, lw, 26, 7);
@@ -872,18 +434,25 @@ const FIGHTER_VISUALS = {
 };
 
 export function drawFighterGhost(ctx, g) {
+  // Siluet datar dari POSE YANG SAMA (super), satu warna glow, alpha diatur
+  // pemanggil (drawAfterimages). Dijamin cocok dengan figur baru.
   const pal = PALETTES[g.name] || PALETTES.RAKA;
-  const vis = FIGHTER_VISUALS[g.name] || {};
-  const feetY = CONFIG.floorY + g.yOffset;
-  const H = 240;
-  const W = 110 * (vis.shoulder ?? 1);
-  ctx.fillStyle = pal.main;
-  ctx.beginPath();
-  ctx.ellipse(g.x, feetY - H * 0.5, W * 0.5, H * 0.48, 0.08 * g.facing, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(g.x + g.facing * 6, feetY - H * 0.92, 20 * (vis.head ?? 1), 0, Math.PI * 2);
-  ctx.fill();
+  const def = FIGHTER_DEFS[g.name];
+  const feetY = CONFIG.floorY + (g.yOffset || 0);
+  const fake = {
+    name: g.name, def, height: def.height, width: def.width,
+    x: g.x, yOffset: g.yOffset || 0, facing: g.facing,
+    state: "super", stateT: 0.35, grounded: true, moving: false,
+    walkPhase: 0, walkAmp: 0, vy: 0, landT: 0, koT: 0,
+    hitFlashT: 0, blockFlashT: 0, stunT: 0, superT: 0.3, superLunge: 0,
+    attack: null,
+  };
+  const pose = solvePose(fake, 0, {});
+  ctx.save();
+  ctx.translate(g.x, feetY);
+  ctx.scale(g.facing * VISUAL_SCALE, VISUAL_SCALE);
+  drawFigure(ctx, pose, pal, null, { flat: pal.glow });
+  ctx.restore();
 }
 
 export function drawFighterBust(ctx, fighter, x, y, size) {

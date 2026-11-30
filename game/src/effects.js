@@ -261,9 +261,9 @@ export function drawEffects(ctx, fx) {
     const p = 1 - b.life / b.maxLife; 
     const heavy = b.power >= 2;
     const gold = !!b.gold;
-    const rMid = 14 + p * (heavy ? 110 : 70);
-    const rOut = 20 + p * (heavy ? 140 : 95);
-    const rCore = 10 + p * (heavy ? 52 : 34);
+    const rMid = Math.min(120, 14 + p * (heavy ? 110 : 70));
+    const rOut = Math.min(120, 20 + p * (heavy ? 140 : 95));
+    const rCore = Math.min(60, 10 + p * (heavy ? 52 : 34));
     const ringColor = gold ? "#ffd23f" : "#ff7a3c";
     const coreColor = gold ? "255,226,120" : "255,244,200";
     ctx.save();
@@ -366,7 +366,8 @@ export function drawEffects(ctx, fx) {
 
 const AURA_COLORS = { RAKA: "#ff7a1a", BIMA: "#2dd4bf", MIRA: "#b07fff", BRUNO: "#ffd23f" };
 const AURA_INNER = { RAKA: "#ffe9a8", BIMA: "#d8fbff", MIRA: "#e6d4ff", BRUNO: "#fff3bf" };
-export function drawSuperAura(ctx, fighter) {
+export function drawSuperAura(ctx, fighter, visualScale) {
+  const vs = visualScale || 1;
   const midSuper = fighter.state === "super";
   if (fighter.meter < 1 && !midSuper) return;
   const color = AURA_COLORS[fighter.name] || "#ffd23f";
@@ -395,9 +396,11 @@ export function drawSuperAura(ctx, fighter) {
   ctx.shadowColor = color;
   ctx.shadowBlur = midSuper ? 40 : 24;
   ctx.beginPath();
-  ctx.ellipse(fighter.x, feetY - fighter.height / 2, fighter.width * 0.78, fighter.height * 0.56, 0, 0, Math.PI * 2);
+  ctx.ellipse(fighter.x, feetY - (fighter.height * vs) / 2, fighter.width * 0.78 * vs * 0.8, fighter.height * vs * 0.56, 0, 0, Math.PI * 2);
   ctx.stroke();
+  const rakaKneeFire = midSuper && fighter.name === "RAKA";
   for (let i = 0; i < 7; i++) {
+    if (rakaKneeFire) break; // RAKA super: api HANYA di lutut (figure.js)
     const px = fighter.x + (i - 3) * fighter.width * 0.22;
     const flick = Math.sin(t * 1.7 + i * 2.1) * 6;
     const h = (midSuper ? 52 : 30) + flick;
@@ -411,6 +414,7 @@ export function drawSuperAura(ctx, fighter) {
     ctx.fill();
   }
   for (let i = 0; i < 5; i++) {
+    if (rakaKneeFire) break;
     const px = fighter.x + (i - 2) * fighter.width * 0.26;
     const flick = Math.sin(t * 2.3 + i * 2.9) * 5;
     const h = ((midSuper ? 34 : 18) + flick) * 0.9;
@@ -422,6 +426,23 @@ export function drawSuperAura(ctx, fighter) {
     ctx.quadraticCurveTo(px, feetY - h, px + 6, feetY - 4);
     ctx.closePath();
     ctx.fill();
+  }
+  if (rakaKneeFire) {
+    const kx = fighter.x + fighter.facing * 34;
+    const ky = feetY - fighter.height * vs * 0.55;
+    for (let i = 0; i < 5; i++) {
+      const fx = kx + (i - 2) * 10;
+      const fh = 26 + Math.sin(t * 2.1 + i * 2.4) * 7;
+      ctx.globalAlpha = Math.min(1, strength) * 0.9;
+      ctx.fillStyle = i % 2 === 0 ? "#ff7a1a" : "#ffd23f";
+      ctx.shadowColor = "#ff7a1a";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.moveTo(fx - 8, ky + 6);
+      ctx.quadraticCurveTo(fx, ky - fh, fx + 8, ky + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   for (let i = 0; i < 12; i++) {
     const rise = (t * 26 + i * 53) % 150;
@@ -457,7 +478,7 @@ export function drawKoResultStrip(ctx, info) {
   const w2 = ctx.measureText(line2).width;
   const pw = Math.max(w1, w2) + 64;
   const px = (width - pw) / 2;
-  const py = 624;
+  const py = 118; // REDRAW: strip hasil di y 120-190, jangan tutupi tubuh KO
   const ph = 72;
   ctx.fillStyle = "rgba(8,8,18,0.88)";
   ctx.beginPath();

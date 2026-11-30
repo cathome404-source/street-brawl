@@ -231,7 +231,7 @@ function drawCard(ctx, sel, i, elapsed) {
   ctx.beginPath();
   ctx.ellipse(cx, r.y + 242, 62, 8, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawFighter(ctx, pv, elapsed, { scale: 200 / pv.height, feetY: r.y + 238, noShadow: true, noLabel: true, pose: "taunt" });
+  drawFighter(ctx, pv, elapsed, { scale: 200 / (pv.height * 1.7), feetY: r.y + 238, noShadow: true, noLabel: true, pose: "taunt" });
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
