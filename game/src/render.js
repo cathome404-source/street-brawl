@@ -153,9 +153,15 @@ function drawFace(ctx, name, pal, cx, cy, r, mood) {
     ctx.beginPath();
     ctx.arc(ex + ew * 0.3, eyeY - eh * 0.1, ew * 0.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "#14100c";
+    ctx.lineWidth = Math.max(1.5, r * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(ex - ew, eyeY);
+    ctx.quadraticCurveTo(ex, eyeY - eh * 1.6, ex + ew, eyeY);
+    ctx.stroke();
   };
-  drawEye(r * 0.38, r * 0.24, r * 0.13);
-  drawEye(-r * 0.18, r * 0.17, r * 0.11);
+  drawEye(r * 0.38, r * 0.27, r * 0.14);
+  drawEye(-r * 0.18, r * 0.2, r * 0.12);
 
   const brow = (bx, by, len, ang, thick) => {
     ctx.save();
@@ -301,10 +307,15 @@ function drawFace(ctx, name, pal, cx, cy, r, mood) {
     ctx.restore();
     ctx.fillStyle = "rgba(255,255,255,0.85)";
     ctx.fillRect(-r * 0.4, -r * 0.3, r * 1.05, r * 0.07);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(r * 0.42, -r * 0.17, r * 0.14, r * 0.085, 0, 0, Math.PI * 2);
+    ctx.ellipse(-r * 0.1, -r * 0.17, r * 0.12, r * 0.085, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "#0a2a3a";
     ctx.beginPath();
-    ctx.arc(r * 0.42, -r * 0.17, r * 0.07, 0, Math.PI * 2);
-    ctx.arc(-r * 0.1, -r * 0.17, r * 0.07, 0, Math.PI * 2);
+    ctx.arc(r * 0.44, -r * 0.17, r * 0.065, 0, Math.PI * 2);
+    ctx.arc(-r * 0.08, -r * 0.17, r * 0.065, 0, Math.PI * 2);
     ctx.fill();
   } else if (name === "BRUNO") {
     ctx.fillStyle = "rgba(255,255,255,0.28)";
