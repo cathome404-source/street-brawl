@@ -389,79 +389,95 @@ export function drawFighter(ctx, fighter, t, o) {
   const shoulderY = -H * 0.82 + breathe * 0.6;
   const headY = -H * 0.94 + breathe * 0.5 + (st === "hit" ? 6 : 0); 
 
-  ctx.fillStyle = pal.pants;
+  // FIX3 legs: one muscular leg (quad bulge + calf + ankle + boot), reused
+  // in every pose; bulk scales with legBulk*mu (BRUNO>RUST>MIRA>VOLT).
+  const leg=(cx,lf,rt)=>{ctx.save();ctx.translate(cx,hipY+42-lf);ctx.rotate(rt);
+  const w=15*legBulk,qb=(7+3*mu)*legBulk,cb=11*legBulk*mu,bw=name==="BRUNO"?36:name==="MIRA"?26:32,by=-60-hipY;
+  ctx.fillStyle=pal.pants;
+  ctx.beginPath();ctx.ellipse(0,0,w,46,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.ellipse(9,-12,qb,23,0.15,0,7);ctx.fill();
+  ctx.beginPath();ctx.ellipse(2,36,cb,17,0,0,7);ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,0.13)";
+  ctx.beginPath();ctx.ellipse(6,-13,5*legBulk,15,0.12,0,7);ctx.fill();
+  ctx.beginPath();ctx.ellipse(6,32,4.5,9,0,0,7);ctx.fill();
+  ctx.fillStyle="rgba(0,0,0,0.38)";
+  ctx.beginPath();ctx.ellipse(-w+5,8,6*legBulk,24,-0.12,0,7);ctx.fill();
+  ctx.beginPath();ctx.ellipse(0,20,9*legBulk,6,0,0,7);ctx.fill();
+  ctx.fillStyle=pal.pants;ctx.fillRect(-5*legBulk,48,10*legBulk,by-48);
+  ctx.fillStyle="rgba(0,0,0,0.35)";ctx.fillRect(-5*legBulk,48,3,by-48);
+  if(name==="VOLT"||name==="BRUNO"){ctx.fillStyle=name==="VOLT"?"#0ea5c9":"#3a3f46";
+  ctx.beginPath();ctx.ellipse(0,18,8,4.5,0,0,7);ctx.fill();}
+  ctx.fillStyle="#17171c";ctx.beginPath();ctx.roundRect(-bw/2-1,by,bw,15,4);ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,0.16)";ctx.fillRect(-bw/2+1,by+1,bw-4,3);
+  ctx.fillStyle=pal.accent;ctx.fillRect(-bw/2-1,by+12,bw,3);ctx.restore();};
   if (airborne) {
-    ctx.beginPath();
-    ctx.ellipse(-14, hipY + 34, 15 * legBulk, 30, 0.5, 0, Math.PI * 2);
-    ctx.ellipse(16, hipY + 26, 15 * legBulk, 28, -0.6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    leg(-14, 8, 0.5);
+    leg(16, 16, -0.6);
   } else if (isKick) {
     if (phase === "startup") {
+      leg(-18, 0, -0.08);
+      ctx.fillStyle = pal.pants;
       ctx.beginPath();
-      ctx.ellipse(-18, hipY + 42, 16 * legBulk, 46, -0.08, 0, Math.PI * 2);
+      ctx.ellipse(24, hipY + 2, 34, 13, -0.9, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(24, hipY + 2, 34, 13, -0.9, 0, Math.PI * 2); 
+      ctx.ellipse(34, hipY + 34, 12, 26, 0.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
       ctx.beginPath();
-      ctx.ellipse(34, hipY + 34, 12, 26, 0.5, 0, Math.PI * 2); 
+      ctx.ellipse(30, hipY + 10, 20, 5, -0.9, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#17171c";
-      ctx.fillRect(22, hipY + 52, 28, 12);
+      ctx.beginPath();
+      ctx.roundRect(22, hipY + 52, 28, 12, 3);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fillRect(24, hipY + 53, 24, 3);
+      ctx.fillStyle = pal.accent;
+      ctx.fillRect(22, hipY + 61, 28, 3);
     } else {
       const drop = phase === "recovery" ? 14 : 0;
-      ctx.beginPath();
-      ctx.ellipse(-18, hipY + 42, 16 * legBulk, 46, -0.08, 0, Math.PI * 2);
-      ctx.fill();
+      leg(-18, 0, -0.08);
+      ctx.fillStyle = pal.pants;
       ctx.beginPath();
       ctx.ellipse(28 + ext * 46, hipY + 18 + ext * 6 + drop, 46, 14, 0.08, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.beginPath();
+      ctx.ellipse(28 + ext * 46, hipY + 24 + ext * 6 + drop, 30, 5, 0.08, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = "#17171c";
-      ctx.fillRect(52 + ext * 46, hipY + 6 + ext * 6 + drop, 30, 14);
+      ctx.beginPath();
+      ctx.roundRect(52 + ext * 46, hipY + 6 + ext * 6 + drop, 30, 14, 3);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.fillRect(54 + ext * 46, hipY + 7 + ext * 6 + drop, 26, 3);
+      ctx.fillStyle = pal.accent;
+      ctx.fillRect(52 + ext * 46, hipY + 17 + ext * 6 + drop, 30, 3);
       ctx.fillStyle = pal.pants;
       ctx.fillRect(-36, -16, 30, 14);
     }
   } else if (isSuper && name === "MIRA") {
-    ctx.beginPath();
-    ctx.ellipse(-18, hipY + 42, 16 * legBulk, 46, -0.08, 0, Math.PI * 2);
-    ctx.fill();
+    leg(-18, 0, -0.08);
+    ctx.fillStyle = pal.pants;
     ctx.beginPath();
     ctx.ellipse(44, hipY - 34, 48, 13, -0.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#17171c";
-    ctx.fillRect(78, hipY - 52, 30, 13);
-  } else {
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.beginPath();
-    ctx.ellipse(-16 - legSwing * 0.4, hipY + 42, 16 * legBulk, 46, -0.08 - legSwing * 0.004, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(18 + legSwing * 0.4, hipY + 42 - legLift, 16 * legBulk, 46, 0.08 + legSwing * 0.004, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 3 * mu;
-    ctx.beginPath();
-    ctx.moveTo(-16 - legSwing * 0.4, hipY + 16);
-    ctx.lineTo(-16 - legSwing * 0.4, hipY + 60);
-    ctx.moveTo(18 + legSwing * 0.4, hipY + 16);
-    ctx.lineTo(18 + legSwing * 0.4, hipY + 60 - legLift);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.13)";
-    ctx.beginPath();
-    ctx.ellipse(-24 - legSwing * 0.4, hipY + 32, 5, 15, -0.08, 0, Math.PI * 2);
-    ctx.ellipse(10 + legSwing * 0.4, hipY + 32 - legLift, 5, 15, 0.08, 0, Math.PI * 2);
+    ctx.ellipse(44, hipY - 28, 30, 5, -0.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#17171c";
-    ctx.fillRect(-34 - legSwing * 0.5, -16, 30, 14);
-    ctx.fillRect(6 + legSwing * 0.5, -16 - legLift, 30, 14);
+    ctx.beginPath();
+    ctx.roundRect(78, hipY - 52, 30, 13, 3);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(80, hipY - 51, 26, 3);
     ctx.fillStyle = pal.accent;
-    ctx.fillRect(-34 - legSwing * 0.5, -5, 30, 3);
-    ctx.fillRect(6 + legSwing * 0.5, -5 - legLift, 30, 3);
-    if (name === "VOLT" || name === "BRUNO") {
-      ctx.fillStyle = name === "VOLT" ? "#0ea5c9" : "#3a3f46";
-      ctx.beginPath();
-      ctx.ellipse(18 + legSwing * 0.4, hipY + 22 - legLift, 11, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillRect(78, hipY - 42, 30, 3);
+  } else {
+    leg(-16 - legSwing * 0.4, 0, -0.08 - legSwing * 0.004);
+    leg(18 + legSwing * 0.4, legLift, 0.08 + legSwing * 0.004);
   }
 
   if (st === "block") {

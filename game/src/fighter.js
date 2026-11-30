@@ -10,7 +10,7 @@ export const FIGHTER_DEFS = {
     weight: 1.25, 
     width: 118,
     height: 252,
-    visual: { shoulder: 1.06, torso: 1.06, legBulk: 1.06, head: 1.0, hunch: 0, muscle: 1.15 },
+    visual: { shoulder: 1.06, torso: 1.06, legBulk: 1.10, head: 1.0, hunch: 0, muscle: 1.15 },
     moves: {
       jab: { startup: 6, active: 3, recovery: 10, range: 100, damage: 8, knockback: 140, hitstop: "light", heavy: false },
       kick: { startup: 11, active: 4, recovery: 16, range: 128, damage: 14, knockback: 320, hitstop: "heavy", heavy: true },
@@ -40,7 +40,7 @@ export const FIGHTER_DEFS = {
     weight: 0.95,
     width: 106,
     height: 234,
-    visual: { shoulder: 0.9, torso: 0.9, legBulk: 0.9, head: 0.94, hunch: 0, muscle: 1.05 },
+    visual: { shoulder: 0.9, torso: 0.9, legBulk: 0.92, head: 0.94, hunch: 0, muscle: 1.05 },
     moves: {
       jab: { startup: 5, active: 3, recovery: 8, range: 92, damage: 6, knockback: 130, hitstop: "light", heavy: false },
       kick: { startup: 9, active: 5, recovery: 13, range: 122, damage: 11, knockback: 280, hitstop: "heavy", heavy: true },
@@ -55,7 +55,7 @@ export const FIGHTER_DEFS = {
     weight: 1.5, 
     width: 128,
     height: 264,
-    visual: { shoulder: 1.18, torso: 1.16, legBulk: 1.16, head: 1.06, hunch: 0.14, muscle: 1.3 },
+    visual: { shoulder: 1.18, torso: 1.16, legBulk: 1.22, head: 1.06, hunch: 0.14, muscle: 1.3 },
     moves: {
       jab: { startup: 8, active: 3, recovery: 14, range: 108, damage: 11, knockback: 200, hitstop: "light", heavy: false },
       kick: { startup: 14, active: 4, recovery: 20, range: 134, damage: 18, knockback: 420, hitstop: "heavy", heavy: true },
