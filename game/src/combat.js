@@ -139,7 +139,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
     attackerStats.damageDealt += chip;
     buildMeter(attacker, CONFIG.meterOnHitDealt * 0.5);
     gainOnBlock(defender); 
-    spawnDamageNumber(cx, cy - 30, `${chip}`, "#9fb2c8", "#38e1ff", 30, fx && fx.shotHold ? 1.8 : 0.9);
+    spawnDamageNumber(cx, cy - 30, `${chip}`, "#9fb2c8", "#38e1ff", 30, fx && fx.shotHold ? 1.2 : 0.9);
     if (fx) {
       fx.spawnSpark(cx, cy, "#38e1ff");
       fx.addShake(2, 0.12);
@@ -176,7 +176,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   const numColor = isCounter ? "#ffd23f" : "#ffffff";
   const numGlow = isCounter ? "#ff5a2e" : "#ff2e63";
   const numSize = move.heavy ? 62 : 48;
-  spawnDamageNumber(cx, cy - 34, `${damage}`, numColor, numGlow, numSize, fx && fx.shotHold ? 1.8 : 0.9);
+  spawnDamageNumber(cx, cy - 34, `${damage}`, numColor, numGlow, numSize, fx && fx.shotHold ? 1.2 : 0.9);
 
   if (fx) {
     fx.spawnImpactBurst(cx, cy, move.heavy ? 2 : 1);

@@ -221,10 +221,10 @@ export function drawEffects(ctx, fx) {
   if (fx.sweep) {
     const p = fx.sweep.life / fx.sweep.maxLife;
     ctx.save();
-    ctx.globalAlpha = p * 0.12;
+    ctx.globalAlpha = p * 0.16;
     ctx.fillStyle = fx.sweep.color;
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
-    ctx.globalAlpha = p * 0.26;
+    ctx.globalAlpha = p * 0.32;
     const gt = ctx.createLinearGradient(0, 0, 0, 70);
     gt.addColorStop(0, fx.sweep.color);
     gt.addColorStop(1, fx.sweep.color + "00");
