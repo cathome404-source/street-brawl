@@ -71,6 +71,20 @@ export function resetMatch(r, p1, p2, s1, s2) {
   startRound(r, p1, p2, s1, s2);
 }
 
+function clampKoLoser(f) {
+  if (!f || typeof f.x !== "number" || typeof f.height !== "number") return;
+  const reach = f.height + 36;
+  f.x = f.facing === -1 ? Math.min(CONFIG.width - reach, f.x) : Math.max(reach, f.x);
+  f.x = Math.max(24, Math.min(CONFIG.width - 24, f.x));
+}
+
+function clampKo(r, p1, p2) {
+  if (r.reason !== "ko" && r.reason !== "double-ko") return;
+  if (r.reason === "double-ko") { clampKoLoser(p1); clampKoLoser(p2); }
+  else if (r.roundWinner === "p1") clampKoLoser(p2);
+  else if (r.roundWinner === "p2") clampKoLoser(p1);
+}
+
 export function endRound(r, winner, reason, fx, p1, p2) {
   if (r.phase !== "fight") return;
   r.phase = "roundEnd";
@@ -94,6 +108,7 @@ export function endRound(r, winner, reason, fx, p1, p2) {
   } else { 
     showBanner(r, "DOUBLE K.O.", "DRAW — ROUND REPLAY", "#ff7a3c", r.roundEndSeconds);
   }
+  clampKo(r, p1, p2);
 }
 
 export function awardRoundWin(r, p1, p2, s1, s2) {
@@ -143,6 +158,7 @@ export function updateRounds(r, dt, p1, p2, fx, s1, s2) {
     return;
   }
   if (r.phase === "roundEnd") {
+    clampKo(r, p1, p2);
     if (r.phaseT >= r.roundEndSeconds) awardRoundWin(r, p1, p2, s1, s2);
     return;
   }
