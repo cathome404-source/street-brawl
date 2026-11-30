@@ -385,6 +385,7 @@ export function drawFighter(ctx, fighter, t) {
   const moving = fighter.moving;
   const walk = fighter.walkPhase || 0;
   const legSwing = moving ? Math.sin(walk) * 16 : 0;
+  const armSwing = moving ? Math.sin(walk) * 9 : 0;
   const legLift = moving ? Math.max(0, Math.cos(walk)) * 9 : 0; // 2nd walk phase: foot lift
   const airborne = !fighter.grounded;
 
@@ -1295,17 +1296,17 @@ export function drawComboCounter(ctx, side, hits) {
   ctx.font = "bold 22px sans-serif";
   ctx.fillText("COMBO", x, y + 30);
   if (onFire) {
-    // Flames: three flickering tongues above the label
+    // Flames: three flickering tongues between COMBO and the ON FIRE label
     const fx0 = side === "left" ? x + 8 : x - 8;
     const dir = side === "left" ? 1 : -1;
     for (let i = 0; i < 3; i++) {
-      const fh = 16 + 6 * Math.sin(now / 130 + i * 2.1);
+      const fh = 13 + 5 * Math.sin(now / 130 + i * 2.1);
       const fxx = fx0 + dir * i * 26;
       ctx.fillStyle = i === 1 ? "#ffd23f" : "#ff7a3c";
       ctx.beginPath();
-      ctx.moveTo(fxx - 8, y + 56);
-      ctx.quadraticCurveTo(fxx - 4, y + 56 - fh, fxx, y + 52 - fh);
-      ctx.quadraticCurveTo(fxx + 4, y + 56 - fh, fxx + 8, y + 56);
+      ctx.moveTo(fxx - 8, y + 48);
+      ctx.quadraticCurveTo(fxx - 4, y + 48 - fh, fxx, y + 44 - fh);
+      ctx.quadraticCurveTo(fxx + 4, y + 48 - fh, fxx + 8, y + 48);
       ctx.closePath();
       ctx.fill();
     }
@@ -1313,7 +1314,7 @@ export function drawComboCounter(ctx, side, hits) {
     ctx.font = "bold 22px sans-serif";
     ctx.shadowColor = "#ff5a2e";
     ctx.shadowBlur = 10;
-    ctx.fillText("ON FIRE", x, y + 62);
+    ctx.fillText("ON FIRE", x, y + 68);
     ctx.shadowBlur = 0;
   }
   ctx.restore();
