@@ -5,10 +5,11 @@
 
 import { CONFIG } from "./config.js";
 import { attackPhase, getAttackBox, getHurtbox, startAttack } from "./fighter.js";
+import { buildMeter, gainOnBlock, gainOnHitDealt, gainOnHitTaken, gainOnParry } from "./meter.js";
 
 // Per-fighter combat stats, kept by main.js and passed in as `stats`:
 // { hits (current combo), maxCombo, lastHitT, damageDealt, damageTaken,
-//   blocks, parries, counters, koBy }.
+//   blocks, parries, counters, koBy, supersUsed, taunts }.
 export function createCombatStats() {
   return {
     hits: 0,
@@ -20,6 +21,8 @@ export function createCombatStats() {
     parries: 0,
     counters: 0,
     hitsLanded: 0,
+    supersUsed: 0,
+    taunts: 0,
   };
 }
 
@@ -119,7 +122,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   // --- PARRY: defender pressed block within 8 frames of the hit ---
   if (tryParry(defender)) {
     defenderStats.parries += 1;
-    defender.meter = Math.min(1, defender.meter + CONFIG.parryMeterBonus);
+    gainOnParry(defender); // +0.12, owned by meter.js
     attacker.state = "hit";
     attacker.stateT = 0;
     attacker.attack = null;
@@ -152,7 +155,8 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
     defenderStats.blocks += 1;
     defenderStats.damageTaken += chip;
     attackerStats.damageDealt += chip;
-    attacker.meter = Math.min(1, attacker.meter + CONFIG.meterOnHitDealt * 0.5);
+    buildMeter(attacker, CONFIG.meterOnHitDealt * 0.5);
+    gainOnBlock(defender); // +0.02 to the blocker, owned by meter.js
     spawnDamageNumber(cx, cy - 30, `${chip}`, "#9fb2c8", "#38e1ff", 26);
     if (fx) {
       fx.spawnSpark(cx, cy, "#38e1ff");
@@ -182,8 +186,8 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   attackerStats.damageDealt += damage;
   attackerStats.hitsLanded += 1;
   defenderStats.damageTaken += damage;
-  attacker.meter = Math.min(1, attacker.meter + CONFIG.meterOnHitDealt);
-  defender.meter = Math.min(1, defender.meter + CONFIG.meterOnHitTaken);
+  gainOnHitDealt(attacker, move.heavy); // +0.06, heavy +0.10
+  gainOnHitTaken(defender); // +0.04
 
   // Combo: chain continues while hits land within 1.2 s of the last one.
   if (now - attackerStats.lastHitT <= CONFIG.comboResetSeconds) attackerStats.hits += 1;

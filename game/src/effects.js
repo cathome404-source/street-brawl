@@ -22,6 +22,7 @@ export function createEffects() {
     slowMoDur: 0,
     slowMoScale: 1,
     timeScale: 1, // current effective scale (1 normally, 0.3 in slow-mo)
+    flash: null, // { color, life, maxLife } full-screen flash (supers)
   };
   // Method-style API so combat.js / main.js call fx.spawnImpactBurst(...)
   // instead of importing every function.
@@ -33,7 +34,13 @@ export function createEffects() {
   fx.triggerSlowMo = (seconds, scale) => triggerSlowMo(fx, seconds, scale);
   fx.showCallout = (text, color, sub) => showCallout(fx, text, color, sub);
   fx.addAfterimage = (fighter) => addAfterimage(fx, fighter);
+  fx.triggerFlash = (color, seconds) => triggerFlash(fx, color, seconds);
   return fx;
+}
+
+// Full-screen colour flash (super cinematic): bright at first, fades fast.
+export function triggerFlash(fx, color, seconds) {
+  fx.flash = { color, life: seconds, maxLife: seconds };
 }
 
 // Radial impact burst at the contact point: expanding rings + radiating
@@ -180,6 +187,10 @@ export function updateEffects(fx, dt) {
     fx.timeScale = fx.slowMoScale;
     if (fx.slowMoT <= 0) fx.timeScale = 1;
   }
+  if (fx.flash) {
+    fx.flash.life -= dt;
+    if (fx.flash.life <= 0) fx.flash = null;
+  }
 }
 
 // Afterimages are drawn BEFORE the fighters (they trail behind them).
@@ -194,6 +205,19 @@ export function drawAfterimages(ctx, fx, drawGhost) {
 }
 
 export function drawEffects(ctx, fx) {
+  // --- super flash: full-screen colour wash, drawn first (under bursts) ---
+  if (fx.flash) {
+    const p = fx.flash.life / fx.flash.maxLife;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p) * 0.42;
+    ctx.fillStyle = fx.flash.color;
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+    ctx.globalAlpha = Math.max(0, p) * 0.25;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+    ctx.restore();
+  }
+
   // --- dust (behind the bursts) ---
   for (const d of fx.dust) {
     const a = Math.max(0, (d.life / d.maxLife) * 0.4);
@@ -305,20 +329,47 @@ export function drawEffects(ctx, fx) {
   }
 }
 
-// Super-aura placeholder: glowing ring under a fighter whose meter is full.
-// Real super visuals land in session 5; this keeps a full meter readable.
+// Super aura: a fighter with a full meter burns with their own glow colour
+// (pulsing ring + rising flame tongues + blinking meter in the HUD), and a
+// fighter mid-super blazes brighter still. Visible even in a still frame.
+const AURA_COLORS = { RUST: "#ff5a2e", VOLT: "#38e1ff", MIRA: "#b07fff", BRUNO: "#ffd23f" };
 export function drawSuperAura(ctx, fighter) {
-  if (fighter.meter < 1) return;
+  const midSuper = fighter.state === "super";
+  if (fighter.meter < 1 && !midSuper) return;
+  const color = AURA_COLORS[fighter.name] || "#ffd23f";
   const feetY = CONFIG.floorY + fighter.yOffset;
-  const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 180);
+  const t = typeof performance !== "undefined" ? performance.now() / 180 : 0;
+  const pulse = 0.6 + 0.4 * Math.sin(t);
+  const strength = midSuper ? 1 : 0.35 * pulse + 0.25;
   ctx.save();
-  ctx.globalAlpha = 0.35 * pulse;
-  ctx.strokeStyle = "#ffd23f";
-  ctx.lineWidth = 4;
-  ctx.shadowColor = "#ffd23f";
-  ctx.shadowBlur = 24;
+  // Outer glow ellipse around the body
+  ctx.globalAlpha = Math.min(1, strength);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = midSuper ? 7 : 4;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = midSuper ? 40 : 24;
   ctx.beginPath();
-  ctx.ellipse(fighter.x, feetY - fighter.height / 2, fighter.width * 0.75, fighter.height * 0.55, 0, 0, Math.PI * 2);
+  ctx.ellipse(fighter.x, feetY - fighter.height / 2, fighter.width * 0.78, fighter.height * 0.56, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // Rising flame tongues around the feet
+  ctx.fillStyle = color;
+  ctx.shadowBlur = 18;
+  for (let i = 0; i < 5; i++) {
+    const px = fighter.x + (i - 2) * fighter.width * 0.28;
+    const flick = Math.sin(t * 1.7 + i * 2.1) * 6;
+    const h = (midSuper ? 46 : 26) + flick;
+    ctx.globalAlpha = Math.min(1, strength) * 0.75;
+    ctx.beginPath();
+    ctx.moveTo(px - 9, feetY - 4);
+    ctx.quadraticCurveTo(px, feetY - h, px + 9, feetY - 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Ground ring, blinking while SUPER READY
+  ctx.globalAlpha = (midSuper ? 0.9 : 0.35 + 0.35 * pulse);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(fighter.x, feetY + 6, fighter.width * 0.72, 12, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }

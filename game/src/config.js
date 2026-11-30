@@ -31,9 +31,18 @@ export const CONFIG = {
   hitstunHeavy: 0.38, // seconds after a heavy hit
   blockstunSeconds: 0.18, // seconds defender cannot act after a blocked hit
   meterOnHitDealt: 0.06, // meter gained by the attacker per landed hit
+  meterOnHitDealtHeavy: 0.1, // ... +0.10 when the landed hit was heavy
   meterOnHitTaken: 0.04, // meter gained by the defender per hit taken
+  meterOnBlock: 0.02, // meter gained by the blocker per blocked hit
   meterOnTaunt: 0.25, // meter gained by a completed taunt
   tauntSeconds: 0.9, // taunt pose length (vulnerable the whole time)
+  superSlowMoSeconds: 0.5, // cinematic slow-mo on every super
+  superFlashSeconds: 0.45, // full-screen flash on every super
+
+  // Stage pickups (stage.js)
+  pickupHealth: 10, // HP restored by a health pickup
+  pickupMeter: 0.5, // meter restored by a meter pickup
+  pickupLifeSeconds: 8, // pickup vanishes after this long if not collected
 
   // Rounds / timer
   roundTime: 60, // seconds

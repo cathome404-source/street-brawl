@@ -56,10 +56,11 @@ export function drawFighter(ctx, fighter, t) {
   const phase = attackPhase(fighter);
   const isJab = st === "attack" && fighter.attack && fighter.attack.kind === "jab";
   const isKick = st === "attack" && fighter.attack && fighter.attack.kind === "kick";
+  const isSuper = st === "super"; // cinematic super pose: full extension + glow
   // Limb extension 0..1: ramps up through startup, full during active frames.
   const ext = st === "attack"
     ? phase === "active" ? 1 : phase === "startup" ? 0.45 : 0.35
-    : 0;
+    : isSuper ? 1 : 0;
 
   // Ground shadow (shrinks while jumping; stretches when lying KO'd)
   const shadowScale = fighter.grounded ? 1 : 0.6;
@@ -178,9 +179,10 @@ export function drawFighter(ctx, fighter, t) {
   ctx.arc(W * 0.44, shoulderY + 2, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // -- front arm: guard fist, extended jab, crossed block, or raised taunt --
+  // -- front arm: guard fist, extended jab, crossed block, raised taunt,
+  // or the super's full-extension strike --
   const guardY = airborne ? shoulderY - 6 : shoulderY + 18 + armSwing * 0.5;
-  if (isJab) {
+  if (isJab || isSuper) {
     // Straight punch: arm stretched forward, fist at full extension
     const reach = 34 + ext * 62;
     ctx.fillStyle = pal.skin;
@@ -196,6 +198,22 @@ export function drawFighter(ctx, fighter, t) {
     ctx.lineWidth = 4;
     ctx.strokeStyle = pal.accent;
     ctx.stroke();
+    // Super strike crackles with the fighter's glow colour
+    if (isSuper) {
+      ctx.save();
+      ctx.strokeStyle = pal.glow;
+      ctx.shadowColor = pal.glow;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const jx = W * 0.40 + reach + 6 + i * 8;
+        ctx.beginPath();
+        ctx.moveTo(jx, shoulderY + 12 + i * 8);
+        ctx.lineTo(jx + 14, shoulderY + 18 + i * 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   } else if (st === "block") {
     // Crossed forearms in front of the chest (the X of the guard)
     ctx.fillStyle = pal.skin;
@@ -306,14 +324,17 @@ export function drawFighter(ctx, fighter, t) {
     ctx.restore();
   }
 
-  // Name label above the fighter
-  ctx.font = "bold 19px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0,0,0,0.8)";
-  ctx.shadowBlur = 4;
-  ctx.fillText(fighter.name, fighter.x, feetY - H - 14);
-  ctx.shadowBlur = 0;
+  // Name label above the fighter — hidden mid-super (the super callout
+  // already fills that space; the label would collide with its sub-line).
+  if (fighter.state !== "super") {
+    ctx.font = "bold 19px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0,0,0,0.8)";
+    ctx.shadowBlur = 4;
+    ctx.fillText(fighter.name, fighter.x, feetY - H - 14);
+    ctx.shadowBlur = 0;
+  }
 }
 
 // Faded ghost silhouette for afterimages (effects.js draws these behind the
@@ -439,8 +460,10 @@ export function drawSuperMeter(ctx, x, y, w, frac, flip, labelSide) {
     }
   }
   if (frac >= 1) {
-    ctx.strokeStyle = "rgba(255,225,77,0.9)";
-    ctx.lineWidth = 1.5;
+    // Blinking gold frame while SUPER READY — visible even in a still shot.
+    const blink = 0.55 + 0.45 * Math.sin((typeof performance !== "undefined" ? performance.now() : 0) / 160);
+    ctx.strokeStyle = `rgba(255,225,77,${blink})`;
+    ctx.lineWidth = 2;
     ctx.strokeRect(segX - 2, y - 2, segWTotal + 4, h + 4);
   }
 }

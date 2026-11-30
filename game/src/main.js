@@ -6,12 +6,18 @@
 
 import { CONFIG } from "./config.js";
 import { input } from "./input.js";
-import { createStageState, updateStage, drawStage, drawStageLight } from "./stage.js";
-import { createFighter, updateFighter } from "./fighter.js";
+import { createStageState, updateStage, drawStage, drawStageLight, checkCrateHit, updatePickups, crowdCheer, resetCrates } from "./stage.js";
+import { createFighter, updateFighter, getAttackBox } from "./fighter.js";
 import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers } from "./combat.js";
 import { createEffects, updateEffects, drawEffects, drawAfterimages, shakeOffset } from "./effects.js";
 import { createRounds, startRound, resetMatch, updateRounds } from "./rounds.js";
+import { triggerSuper, updateTaunt } from "./meter.js";
+import { initAudio, playPunch, playKick, playBlock, playParry, playKo, playBell, playSuper, playCheer, playPickup } from "./audio.js";
 import { drawFighter, drawFighterGhost, drawHUD, drawRoundBanner } from "./render.js";
+
+// First user gesture (click / tap) unlocks WebAudio — initAudio is a safe
+// no-op until the browser allows the context.
+window.addEventListener("pointerdown", () => initAudio());
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -78,6 +84,19 @@ const demoScripts = {
     { t: 0.5, fn: () => startAttackSafe(p1, "kick") },
     { t: 1.4, fn: () => startAttackSafe(p1, "kick") }, // backup if the first whiffs
   ],
+  // Session 5: RUST super at full meter (aura + flash + callout + slow-mo).
+  super: [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; p1.meter = 1; } },
+    { t: 0.6, fn: () => trySuper(p1, p2, p1Stats, p2Stats) },
+  ],
+  // Session 5: RUST kicks the right-edge crate stack -> debris + pickup,
+  // then walks onto the pickup to collect it.
+  crate: [
+    { t: 0.2, fn: () => { p1.x = 1060; p2.x = 1190; } },
+    { t: 0.6, fn: () => startAttackSafe(p1, "kick") },
+    { t: 1.0, fn: () => { p2.x = 700; } }, // VOLT steps away so the pickup is visible
+    { t: 2.0, fn: () => { p1.x = 1180; } },
+  ],
 };
 function startAttackSafe(f, kind) {
   // Demo calls the fighter directly so the script works even mid-walk.
@@ -86,6 +105,30 @@ function startAttackSafe(f, kind) {
   f.stateT = 0;
   f.attack = { kind, move: f.def.moves[kind], frame: 0 };
   f.attackHitDone = false;
+}
+
+// Fire a super when the key/demo asks: meter.js decides if it may fire
+// (full meter + in range); on success play the super sound + crowd cheer.
+function trySuper(attacker, defender, attackerStats, defenderStats) {
+  const r = triggerSuper(attacker, defender, fx, stage, attackerStats, defenderStats);
+  if (!r) return null;
+  playSuper();
+  playCheer();
+  crowdCheer(stage);
+  if (r.ko) playKo();
+  return r;
+}
+
+// Play the right sound for a resolved hit (combat.js returns the kind).
+function playHitSound(result, attacker) {
+  if (!result) return;
+  const heavy = attacker.attack && attacker.attack.move && attacker.attack.move.heavy;
+  if (result.kind === "hit" || result.kind === "counter") {
+    if (heavy) playKick();
+    else playPunch();
+  } else if (result.kind === "block") playBlock();
+  else if (result.kind === "parry") playParry();
+  else if (result.kind === "ko") playKo();
 }
 function runDemo() {
   const script = demoScripts[demoMode];
@@ -107,6 +150,7 @@ function controlsFor(player) {
     blockPressed: input.pressed(player, "block"),
     jabPressed: input.pressed(player, "jab"),
     kickPressed: input.pressed(player, "kick"),
+    superPressed: input.pressed(player, "super"),
     tauntPressed: input.pressed(player, "taunt"),
   };
 }
@@ -139,9 +183,11 @@ function update(dt) {
 
   if (state === "title") {
     if (input.enterPressed()) {
+      initAudio(); // user gesture: unlock WebAudio
       state = "fight";
       resetMatch(rounds, p1, p2, p1Stats, p2Stats);
       resetMatchStats();
+      resetCrates(stage);
     }
     return;
   }
@@ -175,8 +221,10 @@ function update(dt) {
   if (rounds.phase === "matchEnd") {
     updateEffects(fx, sdt);
     if (input.enterPressed()) {
+      initAudio();
       resetMatch(rounds, p1, p2, p1Stats, p2Stats);
       resetMatchStats();
+      resetCrates(stage);
     }
     prevPhase = rounds.phase;
     syncHud(dt);
@@ -215,9 +263,30 @@ function update(dt) {
 
   // Resolve hits both ways (a move connects once per swing).
   if (rounds.phase === "fight") {
-    resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage);
-    resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage);
+    playHitSound(resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage), p1);
+    playHitSound(resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage), p2);
+
+    // Super input: H (P1) / ; (P2) — only fires on a full meter, in range.
+    if (c1.superPressed) trySuper(p1, p2, p1Stats, p2Stats);
+    if (c2.superPressed) trySuper(p2, p1, p2Stats, p1Stats);
+
+    // Crate smash: an active attack hitbox overlapping a live crate.
+    for (const f of [p1, p2]) {
+      const box = getAttackBox(f);
+      if (box && checkCrateHit(stage, box)) {
+        playPunch();
+        fx.spawnDust((box.x + box.w / 2), CONFIG.floorY, 6);
+      }
+    }
   }
+
+  // Taunt payout: meter +0.25 when the pose completes (meter.js).
+  updateTaunt(p1, p1Stats);
+  updateTaunt(p2, p2Stats);
+
+  // Pickups: walk over one to collect it (health +10 / meter +50%).
+  const collected = updatePickups(stage, p1, p2, sdt);
+  if (collected) playPickup();
 
   // Combo counters decay when the chain goes quiet for >1.2 s.
   if (elapsed - p1Stats.lastHitT > CONFIG.comboResetSeconds) p1Stats.hits = 0;
@@ -232,6 +301,18 @@ function update(dt) {
   updateEffects(fx, sdt);
   updateDamageNumbers(sdt);
   updateRounds(rounds, sdt, p1, p2, fx, p1Stats, p2Stats);
+
+  // Round transitions, detected once: FIGHT! bell, KO crowd eruption.
+  if (rounds.phase === "fight" && prevPhase === "intro") playBell();
+  if (rounds.phase === "roundEnd" && prevPhase === "fight") {
+    if (rounds.reason === "ko") {
+      crowdCheer(stage);
+      playCheer();
+    } else {
+      playBell();
+    }
+  }
+
   prevPhase = rounds.phase;
   syncHud(dt);
 }

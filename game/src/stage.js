@@ -108,11 +108,116 @@ export function createStageState() {
     steam,
     papers,
     excitement: 0.15, // crowd energy 0..1; KO/super push it up (session 5)
+    cheerT: 0, // seconds left of the crowd's big cheer jump (KO / super)
     carTimer: 14, // seconds until the next passing car
     carX: -260,
     carActive: false,
     carWash: 0, // 0..1 headlight brightness overlay
+    // Destructible crates at the arena edges (session 5): a hitbox overlap
+    // smashes a crate into wooden debris + drops a pickup.
+    crates: makeCrates(),
+    crateDebris: [], // {x,y,vx,vy,life,rot,spin,size}
+    pickups: [], // {x,y,kind:"health"|"meter",life}
+    pickupNext: 0, // alternates health / meter so drops stay fair
   };
+}
+
+// Fresh crate set: two stacked at the right edge, one small at the left.
+function makeCrates() {
+  return [
+    { x: 1188, y: 620, s: 52, alive: true },
+    { x: 1204, y: 568, s: 44, alive: true },
+    { x: 18, y: 620, s: 44, alive: true },
+  ];
+}
+
+// Restore all crates + clear debris/pickups (fresh match / rematch).
+export function resetCrates(state) {
+  state.crates = makeCrates();
+  state.crateDebris = [];
+  state.pickups = [];
+  state.pickupNext = 0;
+}
+
+// Crowd erupts: full excitement + a big synchronised jump (KO / super).
+// main.js calls this on KO and on super; meter.js sets excitement directly.
+export function crowdCheer(state) {
+  state.excitement = 1;
+  state.cheerT = 1.2;
+}
+
+// An attack hitbox overlapping a live crate smashes it: wooden debris flies
+// and a pickup drops (health +10 / meter +50%, alternating). Returns the
+// smashed crate, or null. `box` = {x,y,w,h} in world coords.
+export function checkCrateHit(state, box) {
+  if (!box) return null;
+  for (const c of state.crates) {
+    if (!c.alive) continue;
+    const cb = { x: c.x, y: c.y - c.s, w: c.s, h: c.s };
+    const overlap =
+      box.x < cb.x + cb.w && box.x + box.w > cb.x &&
+      box.y < cb.y + cb.h && box.y + box.h > cb.y;
+    if (!overlap) continue;
+    c.alive = false;
+    // Wooden debris chunks
+    for (let i = 0; i < 10; i++) {
+      state.crateDebris.push({
+        x: c.x + c.s / 2 + (Math.random() - 0.5) * 30,
+        y: c.y - c.s / 2,
+        vx: (Math.random() - 0.5) * 320,
+        vy: -120 - Math.random() * 220,
+        life: 1.4 + Math.random() * 0.6,
+        rot: Math.random() * Math.PI,
+        spin: (Math.random() - 0.5) * 12,
+        size: 8 + Math.random() * 12,
+      });
+    }
+    // Pickup drops at the crate's base, alternating kind. It pops out of
+    // the crate for 0.4 s first (visible, not yet collectible) so a fighter
+    // standing on the drop point does not swallow it unseen.
+    const kind = state.pickupNext % 2 === 0 ? "health" : "meter";
+    state.pickupNext += 1;
+    state.pickups.push({
+      x: c.x + c.s / 2,
+      y: CONFIG.floorY - 14,
+      kind,
+      life: CONFIG.pickupLifeSeconds,
+      delay: 0.4,
+    });
+    return c;
+  }
+  return null;
+}
+
+// A fighter walking over a pickup collects it (health +10, capped at max
+// HP, or meter +50%). Expired pickups (8 s) vanish. Returns the collected
+// pickup { fighter, kind } or null.
+export function updatePickups(state, p1, p2, dt) {
+  for (let i = state.pickups.length - 1; i >= 0; i--) {
+    const pk = state.pickups[i];
+    pk.life -= dt || 1 / 60;
+    if (pk.life <= 0) {
+      state.pickups.splice(i, 1);
+      continue;
+    }
+    // Pop-out window: the pickup is still bouncing out of the crate.
+    if (pk.delay > 0) {
+      pk.delay -= dt || 1 / 60;
+      continue;
+    }
+    for (const f of [p1, p2]) {
+      if (!f || f.state === "ko") continue;
+      const dx = Math.abs(f.x - pk.x);
+      const dy = Math.abs(CONFIG.floorY + f.yOffset - pk.y);
+      if (dx < f.width / 2 + 26 && dy < 130) {
+        state.pickups.splice(i, 1);
+        if (pk.kind === "health") f.hp = Math.min(f.maxHp, f.hp + CONFIG.pickupHealth);
+        else f.meter = Math.min(1, f.meter + CONFIG.pickupMeter);
+        return { fighter: f, kind: pk.kind };
+      }
+    }
+  }
+  return null;
 }
 
 export function updateStage(state, dt) {
@@ -151,6 +256,23 @@ export function updateStage(state, dt) {
 
   // Crowd excitement settles back to idle murmur.
   state.excitement += (0.15 - state.excitement) * dt * 0.5;
+  if (state.cheerT > 0) state.cheerT -= dt;
+
+  // Crate debris flies, spins, falls to the street and fades.
+  for (let i = state.crateDebris.length - 1; i >= 0; i--) {
+    const d = state.crateDebris[i];
+    d.life -= dt;
+    d.vy += 1400 * dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.rot += d.spin * dt;
+    if (d.y > CONFIG.floorY + 6) {
+      d.y = CONFIG.floorY + 6;
+      d.vy *= -0.3;
+      d.vx *= 0.6;
+    }
+    if (d.life <= 0) state.crateDebris.splice(i, 1);
+  }
 
   // Passing car every ~20 s: crosses the street, headlights sweep the arena.
   if (!state.carActive) {
@@ -229,7 +351,9 @@ function drawCrowd(ctx, state) {
   ctx.fillRect(0, baseY + 34, CONFIG.width, 5);
 
   for (const person of CROWD) {
-    const jump = Math.sin(state.t * 3 + person.phase) * 3 * state.excitement;
+    // Cheer jump: big and synchronised during crowdCheer, small bob otherwise.
+    const cheer = state.cheerT > 0 ? 26 : 3 * state.excitement;
+    const jump = Math.abs(Math.sin(state.t * 3 + person.phase)) * cheer;
     const bob = Math.sin(state.t * 1.6 + person.phase) * 2;
     const y = baseY - jump - bob;
     // Shoulders + head silhouette
@@ -306,14 +430,10 @@ function drawParkedCar(ctx) {
   ctx.restore();
 }
 
-function drawCrates(ctx) {
-  // Two stacked crates at the right edge, one small crate at the left edge.
-  const crates = [
-    { x: 1188, y: 620, s: 52 },
-    { x: 1204, y: 568, s: 44 },
-    { x: 18, y: 620, s: 44 },
-  ];
-  for (const c of crates) {
+function drawCrates(ctx, state) {
+  // Live crates only — smashed ones are gone (their debris is drawn below).
+  for (const c of state.crates) {
+    if (!c.alive) continue;
     ctx.fillStyle = "#7a5230";
     ctx.fillRect(c.x, c.y - c.s, c.s, c.s);
     ctx.strokeStyle = "#4a2f1a";
@@ -327,6 +447,70 @@ function drawCrates(ctx) {
     ctx.stroke();
     ctx.fillStyle = "#a87b4a";
     ctx.fillRect(c.x + 3, c.y - c.s + 3, c.s - 6, 6);
+  }
+}
+
+// Wooden debris chunks from smashed crates (spinning, fading).
+function drawCrateDebris(ctx, state) {
+  for (const d of state.crateDebris) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, d.life / 0.4);
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.rot);
+    ctx.fillStyle = "#8a5f36";
+    ctx.fillRect(-d.size / 2, -d.size / 4, d.size, d.size / 2);
+    ctx.strokeStyle = "#4a2f1a";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-d.size / 2, -d.size / 4, d.size, d.size / 2);
+    ctx.restore();
+  }
+}
+
+// Pickups: green cross (health +10) or cyan star (meter +50%), bobbing and
+// blinking when about to expire so the player notices them.
+function drawPickups(ctx, state) {
+  for (const pk of state.pickups) {
+    const bob = Math.sin(state.t * 4) * 4;
+    const blink = pk.life < 2 ? (Math.sin(state.t * 14) > 0 ? 1 : 0.25) : 1;
+    // While popping out of the crate, the pickup rides up above the debris.
+    const pop = pk.delay > 0 ? pk.delay * 130 : 0;
+    const y = pk.y + bob - pop;
+    ctx.save();
+    ctx.globalAlpha = blink;
+    // Glow ring
+    ctx.strokeStyle = pk.kind === "health" ? "#7dff5e" : "#38e1ff";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = pk.kind === "health" ? "#7dff5e" : "#38e1ff";
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(pk.x, y, 20, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(8,8,16,0.85)";
+    ctx.beginPath();
+    ctx.arc(pk.x, y, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (pk.kind === "health") {
+      // Green cross
+      ctx.fillStyle = "#7dff5e";
+      ctx.fillRect(pk.x - 4, y - 12, 8, 24);
+      ctx.fillRect(pk.x - 12, y - 4, 24, 8);
+    } else {
+      // Cyan star
+      ctx.fillStyle = "#38e1ff";
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? 13 : 5.5;
+        const px = pk.x + Math.cos(a) * r;
+        const py = y + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
@@ -490,7 +674,9 @@ export function drawStage(ctx, t, state) {
   ctx.setLineDash([]);
 
   drawParkedCar(ctx);
-  drawCrates(ctx);
+  drawCrates(ctx, state);
+  drawCrateDebris(ctx, state);
+  drawPickups(ctx, state);
   drawPassingCar(ctx, state);
 
   // Steam rising from the manhole

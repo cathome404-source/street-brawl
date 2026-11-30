@@ -96,15 +96,18 @@ export function createFighter(defName, x, facing) {
     hitFlashT: 0, // seconds left of the white hit flash
     stunT: 0, // seconds left the fighter cannot act (hit/block/parry stun)
     koT: 0, // seconds since KO
+    tauntCompleted: false, // set when a taunt pose finishes (meter.js pays it out)
+    superT: 0, // seconds left of the super cinematic lock
+    superName: "", // name of the super currently firing ("" when none)
   };
 }
 
 // True while the fighter can start a new action (not stunned, not KO'd,
-// not mid-attack, not mid-taunt).
+// not mid-attack, not mid-taunt, not mid-super).
 export function canAct(f) {
   if (f.state === "ko") return false;
   if (f.stunT > 0) return false;
-  if (f.state === "attack" || f.state === "taunt") return false;
+  if (f.state === "attack" || f.state === "taunt" || f.state === "super") return false;
   return true;
 }
 
@@ -202,12 +205,27 @@ export function updateFighter(f, dt, c) {
     return;
   }
 
-  // --- taunt: locked pose, meter fills on completion (combat.js) ---
+  // --- super: cinematic lock, frozen pose; RUST's leap lands via gravity.
+  // The meter was already spent by meter.js; this only runs the pose out.
+  if (f.state === "super") {
+    f.superT -= dt;
+    if (!f.grounded) applyGravity(f, dt);
+    if (f.superT <= 0 && f.grounded) {
+      f.state = "idle";
+      f.stateT = 0;
+      f.superName = "";
+    }
+    return;
+  }
+
+  // --- taunt: locked pose, CANNOT block (the block branch below is never
+  // reached while taunting). On completion the meter payout is owned by
+  // meter.js (updateTaunt reads f.tauntCompleted).
   if (f.state === "taunt") {
     if (f.stateT >= CONFIG.tauntSeconds) {
       f.state = "idle";
       f.stateT = 0;
-      f.meter = Math.min(1, f.meter + CONFIG.meterOnTaunt);
+      f.tauntCompleted = true;
     }
     if (!f.grounded) applyGravity(f, dt);
     return;
