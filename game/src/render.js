@@ -693,6 +693,10 @@ export function drawFighter(ctx, fighter, t, o) {
   ctx.beginPath();
   ctx.arc(shW * 0.44, shoulderY + 2, 12, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.beginPath();
+  ctx.ellipse(shW * 0.44, shoulderY + 24, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "rgba(0,0,0,0.22)";
   ctx.beginPath();
   ctx.moveTo(-shW * 0.2, shoulderY + 2);
@@ -704,6 +708,15 @@ export function drawFighter(ctx, fighter, t, o) {
 
   const guardY = airborne ? shoulderY - 6 : shoulderY + 18 + armSwing * 0.5 + breathe2 * 0.5;
   const armSwing2 = moving ? Math.sin(walk + 1.3) * 9 : 0; 
+  const fist=(x,y,r,a)=>{ctx.save();ctx.translate(x,y);ctx.rotate(a);
+    ctx.fillStyle=pal.skin;ctx.beginPath();ctx.ellipse(0,0,r+2,r-1,0,0,7);
+    ctx.arc(-r*.55,-r*.92,r*.42,0,7);ctx.arc(r*.05,-r*1.02,r*.45,0,7);ctx.arc(r*.6,-r*.88,r*.4,0,7);ctx.fill();
+    ctx.strokeStyle="rgba(60,20,10,0.45)";ctx.lineWidth=2;ctx.stroke();
+    ctx.strokeStyle="rgba(0,0,0,0.45)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-r*.28,-r*.98);ctx.lineTo(-r*.22,-r*.58);ctx.moveTo(r*.32,-r*.98);ctx.lineTo(r*.28,-r*.58);ctx.stroke();
+    ctx.fillStyle="rgba(0,0,0,0.28)";ctx.beginPath();ctx.ellipse(0,r*.55,r*.8,r*.4,0,0,7);ctx.fill();
+    ctx.fillStyle=pal.skin;ctx.beginPath();ctx.ellipse(r*.7,r*.4,r*.42,r*.26,.7,0,7);ctx.fill();
+    ctx.fillStyle=pal.light;ctx.beginPath();ctx.ellipse(-r*.25,-r*.55,r*.4,r*.2,-.3,0,7);ctx.fill();
+    ctx.strokeStyle=pal.extra;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-r*.8,r*.55);ctx.lineTo(r*.8,r*.55);ctx.stroke();ctx.restore();};
   if (isJab || (isSuper && name !== "MIRA" && name !== "BRUNO")) {
     const rustSuper = isSuper && name === "RUST";
     const reach = phase === "startup" && st === "attack" ? -6 : 34 + ext * 62 + (rustSuper ? 26 : 0);
@@ -723,10 +736,7 @@ export function drawFighter(ctx, fighter, t, o) {
     ctx.ellipse(shW * 0.40 + reach * 0.22, punchY - 6, 12, 8, punchAng, 0, Math.PI * 2);
     ctx.fill();
     if (rustSuper) {
-      ctx.fillStyle = pal.skin;
-      ctx.beginPath();
-      ctx.arc(shW * 0.40 + reach - 30, punchY - 18, 16, 0, Math.PI * 2);
-      ctx.fill();
+      fist(shW * 0.40 + reach - 30, punchY - 18, 16, punchAng + 1.57);
       ctx.strokeStyle = "rgba(255,255,255,0.85)";
       ctx.lineWidth = 3;
       for (let i = 0; i < 4; i++) {
@@ -737,16 +747,7 @@ export function drawFighter(ctx, fighter, t, o) {
         ctx.stroke();
       }
     }
-    ctx.fillStyle = pal.skin;
-    ctx.beginPath();
-    ctx.arc(shW * 0.40 + reach, punchY - 2, fistR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.extra;
-    ctx.beginPath();
-    ctx.arc(shW * 0.40 + reach, punchY - 2, 14, -0.6, 0.9);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = pal.extra;
-    ctx.stroke();
+    fist(shW * 0.40 + reach, punchY - 2, fistR, punchAng + 1.57);
     if (isSuper) {
       ctx.save();
       ctx.strokeStyle = pal.glow;
