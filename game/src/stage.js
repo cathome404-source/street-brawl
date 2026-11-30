@@ -40,9 +40,15 @@ function buildLayer(count, minH, maxH, seedOff) {
       }
     }
     const lit = windows.filter((win) => win.lit);
-    if (seedOff === 2 && lit.length > 2 && r() < 0.7) {
-      lit[Math.floor(r() * lit.length)].person = true;
-      if (r() < 0.4) lit[Math.floor(r() * lit.length)].person = true;
+    const pCh = seedOff === 2 ? 0.9 : seedOff === 3 ? 0.6 : 0;
+    if (pCh && lit.length > 2 && r() < pCh) {
+      const big = () => {
+        const w = lit[Math.floor(r() * lit.length)];
+        w.person = true; w.warm = true;
+        w.w = 16 + Math.floor(r() * 5); w.h = 20 + Math.floor(r() * 5);
+      };
+      big();
+      if (r() < 0.5) big();
     }
     layer.push({
       x, w, h, windows,
@@ -61,25 +67,29 @@ const LAYER_NEAR = buildLayer(5, 260, 470, 3);
 
 const SIGNS = [
   { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0 },
-  { text: "RAMEN", x: 30, y: 420, size: 26, color: "#ffd23f", phase: 1.3 },
+  { text: "RAMEN", x: 30, y: 406, size: 26, color: "#ffd23f", phase: 1.3 },
   { text: "24H", x: 1120, y: 250, size: 30, color: "#38e1ff", phase: 2.1 },
   { text: "FIGHT CLUB", x: 1000, y: 300, size: 24, color: "#ff7a3c", phase: 0.7 },
   { text: "BAR", x: 600, y: 150, size: 22, color: "#ff5ea8", phase: 3.9 },
-  { text: "GYM", x: 220, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
+  { text: "GYM", x: 256, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
 ];
 
 const CROWD = [];
 for (let i = 0; i < 16; i++) {
   CROWD.push({
-    x: 60 + i * 76 + rand() * 30,
-    h: 52 + rand() * 22,
+    x: 44 + i * 76 + rand() * 44,
+    h: 48 + rand() * 30,
     phase: rand() * Math.PI * 2,
-    phone: rand() < 0.3,
+    phone: rand() < 0.45,
     phoneArm: rand() * Math.PI,
     type: Math.floor(rand() * 4),
     jumpVar: rand(),
-    arm: rand() < 0.28,
+    arm: rand() < 0.45,
     flash: rand() < 0.14,
+    shirt: ["#ffd23f", "#38e1ff", "#ff7a3c", "#ff5ea8", "#7dff5e", "#f5f5f5", "#c86bff", "#ff2e63"][i % 8],
+    skin: ["#e8b98a", "#c98d5f", "#8a5a3b"][i % 3],
+    hop: 4 + rand() * 10,
+    arm2: rand() < 0.2,
   });
 }
 
@@ -332,11 +342,11 @@ function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
       ctx.fillStyle = w.warm ? "#ffd76a" : "#9fd8ff";
       ctx.fillRect(w.x, w.y, w.w, w.h);
       if (w.person) {
-        ctx.fillStyle = "#1a1426";
+        ctx.fillStyle = "#14101f";
         ctx.beginPath();
-        ctx.arc(w.x + w.w / 2, w.y + w.h * 0.32, Math.min(3.5, w.w * 0.28), 0, Math.PI * 2);
+        ctx.arc(w.x + w.w / 2, w.y + w.h * 0.3, Math.min(6, w.w * 0.3), 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillRect(w.x + w.w * 0.22, w.y + w.h * 0.5, w.w * 0.56, w.h * 0.5);
+        ctx.fillRect(w.x + w.w * 0.17, w.y + w.h * 0.52, w.w * 0.66, w.h * 0.48);
       }
     }
     ctx.globalAlpha = 1;
@@ -502,24 +512,27 @@ function drawCrowd(ctx, state) {
 
   for (const person of CROWD) {
     const cheer = state.cheerT > 0 ? 30 + person.jumpVar * 16 : 3 * state.excitement;
-    const jump = Math.abs(Math.sin(state.t * 3 + person.phase)) * cheer;
+    const jump = Math.abs(Math.sin(state.t * 3 + person.phase)) * (cheer + person.hop);
     const bob = Math.sin(state.t * 1.6 + person.phase) * 2;
     const y = baseY - jump - bob;
     const h = person.type === 0 ? person.h + 14 : person.type === 1 ? person.h - 12 : person.h;
     const halfW = person.type === 3 ? 19 : person.type === 1 ? 14 : 17;
-    ctx.fillStyle = "#08080f";
+    ctx.fillStyle = person.shirt;
     ctx.beginPath();
     ctx.ellipse(person.x, y + h - 12, halfW, 14, 0, Math.PI, 0);
     ctx.fill();
+    ctx.fillStyle = person.skin;
     ctx.beginPath();
     ctx.arc(person.x, y + h - 30, 10, 0, Math.PI * 2);
     ctx.fill();
     if (person.type === 2) {
+      ctx.fillStyle = person.shirt;
       ctx.fillRect(person.x - 11, y + h - 40, 24, 4);
       ctx.beginPath();
       ctx.arc(person.x, y + h - 34, 10, Math.PI, 0);
       ctx.fill();
     } else if (person.type === 3) {
+      ctx.fillStyle = person.shirt;
       ctx.beginPath();
       ctx.moveTo(person.x - 11, y + h - 26);
       ctx.quadraticCurveTo(person.x, y + h - 46, person.x + 11, y + h - 26);
@@ -527,18 +540,29 @@ function drawCrowd(ctx, state) {
       ctx.fill();
     }
     if (person.arm) {
-      const lift = state.cheerT > 0 ? 14 : 6;
-      ctx.strokeStyle = "#08080f";
-      ctx.lineWidth = 5;
+      const lift = state.cheerT > 0 ? 18 : 8;
+      ctx.strokeStyle = person.shirt;
+      ctx.lineWidth = 6;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(person.x + 13, y + h - 20);
       ctx.lineTo(person.x + 22, y + h - 44 - lift);
       ctx.stroke();
-      ctx.fillStyle = "#08080f";
+      if (person.arm2) {
+        ctx.beginPath();
+        ctx.moveTo(person.x - 13, y + h - 20);
+        ctx.lineTo(person.x - 22, y + h - 44 - lift);
+        ctx.stroke();
+      }
+      ctx.fillStyle = person.skin;
       ctx.beginPath();
       ctx.arc(person.x + 22, y + h - 46 - lift, 4, 0, Math.PI * 2);
       ctx.fill();
+      if (person.arm2) {
+        ctx.beginPath();
+        ctx.arc(person.x - 22, y + h - 46 - lift, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.strokeStyle = "rgba(255,46,99,0.5)";
     ctx.lineWidth = 1.5;
@@ -547,11 +571,11 @@ function drawCrowd(ctx, state) {
     ctx.stroke();
     if (person.phone) {
       const px = person.x + 16;
-      const py = y + h - 52 + Math.sin(state.t * 2 + person.phoneArm) * 3;
-      ctx.fillStyle = "#cfe9ff";
+      const py = y + h - 56 + Math.sin(state.t * 2 + person.phoneArm) * 3;
+      ctx.fillStyle = "#e8f6ff";
       ctx.shadowColor = "#9fd8ff";
-      ctx.shadowBlur = 8;
-      ctx.fillRect(px - 3, py - 5, 7, 10);
+      ctx.shadowBlur = 14;
+      ctx.fillRect(px - 5, py - 8, 11, 16);
       ctx.shadowBlur = 0;
       if (person.flash) {
         const cycle = (state.t * 0.5 + person.phase) % 4;
@@ -856,7 +880,7 @@ export function drawStage(ctx, t, state) {
     { x: 1120, w: 70, color: "#38e1ff" },
     { x: 1000, w: 130, color: "#ff7a3c" },
     { x: 600, w: 60, color: "#ff5ea8" },
-    { x: 220, w: 60, color: "#4dff88" },
+    { x: 256, w: 60, color: "#4dff88" },
   ];
   for (const r of reflections) {
     const g = ctx.createLinearGradient(0, floorY, 0, floorY + 84);
