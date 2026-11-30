@@ -13,6 +13,9 @@ import { CONFIG } from "./config.js";
 
 export const ROUND_INTRO_SECONDS = 1.0; // "ROUND N" banner, fighters frozen
 export const ROUND_END_SECONDS = 2.2; // banner + KO pose before the next round
+export const ROUND_END_FINAL_SECONDS = 4.5; // match-deciding KO: the banner
+// + KO pose + result strip hold longer so the moment can be photographed
+// (only the deciding round; every other round still ends after 2.2 s).
 export const FIGHT_BANNER_SECONDS = 0.7; // "FIGHT!" flash at round start
 
 export function createRounds() {
@@ -22,6 +25,8 @@ export function createRounds() {
     p2Wins: 0,
     phase: "intro", // intro | fight | roundEnd | matchEnd
     phaseT: 0, // seconds spent in the current phase
+    roundEndSeconds: ROUND_END_SECONDS, // hold of the CURRENT roundEnd
+    // (ROUND_END_FINAL_SECONDS when this round decides the match)
     timeLeft: CONFIG.roundTime,
     banner: null, // { text, sub, color, life, maxLife } — drawn by render.js
     roundWinner: null, // "p1" | "p2" | "draw"
@@ -95,21 +100,26 @@ export function endRound(r, winner, reason, fx, p1, p2) {
   r.phaseT = 0;
   r.roundWinner = winner;
   r.reason = reason;
+  // A round win that decides the match holds the banner + KO pose longer
+  // (ROUND_END_FINAL_SECONDS); every other round keeps the 2.2 s hold.
+  const decides =
+    (winner === "p1" ? r.p1Wins : winner === "p2" ? r.p2Wins : -1) + 1 >= CONFIG.roundsToWin;
+  r.roundEndSeconds = decides ? ROUND_END_FINAL_SECONDS : ROUND_END_SECONDS;
   if (reason === "ko") {
     const w = winner === "p1" ? p1 : p2;
-    showBanner(r, "K.O.!", `${w.name} WINS THE ROUND`, "#ff2e63", ROUND_END_SECONDS);
+    showBanner(r, "K.O.!", `${w.name} WINS THE ROUND`, "#ff2e63", r.roundEndSeconds);
     // combat.js already fired the KO slow-mo on the hit; re-trigger here so
     // a KO by any path (chip, timeout edge) still gets the 0.8 s slow-mo.
     if (fx) fx.triggerSlowMo(CONFIG.koSlowMoSeconds, CONFIG.slowMoScale);
   } else if (reason === "time") {
     if (winner === "draw") {
-      showBanner(r, "TIME UP", "DRAW — ROUND REPLAY", "#ffd23f", ROUND_END_SECONDS);
+      showBanner(r, "TIME UP", "DRAW — ROUND REPLAY", "#ffd23f", r.roundEndSeconds);
     } else {
       const w = winner === "p1" ? p1 : p2;
-      showBanner(r, "TIME UP", `${w.name} WINS — MORE HEALTH`, "#ffd23f", ROUND_END_SECONDS);
+      showBanner(r, "TIME UP", `${w.name} WINS — MORE HEALTH`, "#ffd23f", r.roundEndSeconds);
     }
   } else { // double-ko
-    showBanner(r, "DOUBLE K.O.", "DRAW — ROUND REPLAY", "#ff7a3c", ROUND_END_SECONDS);
+    showBanner(r, "DOUBLE K.O.", "DRAW — ROUND REPLAY", "#ff7a3c", r.roundEndSeconds);
   }
 }
 
@@ -167,7 +177,7 @@ export function updateRounds(r, dt, p1, p2, fx, s1, s2) {
     return;
   }
   if (r.phase === "roundEnd") {
-    if (r.phaseT >= ROUND_END_SECONDS) awardRoundWin(r, p1, p2, s1, s2);
+    if (r.phaseT >= r.roundEndSeconds) awardRoundWin(r, p1, p2, s1, s2);
     return;
   }
   // matchEnd: frozen until main.js rematches (Enter).
