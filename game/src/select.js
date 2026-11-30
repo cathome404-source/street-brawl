@@ -2,7 +2,7 @@
 import { CONFIG } from "./config.js";
 import { FIGHTER_DEFS, createFighter } from "./fighter.js";
 import { SUPERS } from "./meter.js";
-import { drawFighter, drawFighterBust } from "./render.js";
+import { drawFighter } from "./render.js";
 
 export const FIGHTER_ORDER = ["RUST", "VOLT", "MIRA", "BRUNO"];
 
@@ -175,7 +175,7 @@ function drawCard(ctx, sel, i, elapsed) {
   const isP1 = sel.p1 === i;
   const isP2 = sel.p2 === i;
 
-  ctx.fillStyle = "rgba(10,10,20,0.82)";
+  ctx.fillStyle = "rgba(10,10,20,0.94)";
   ctx.beginPath();
   ctx.roundRect(r.x, r.y, r.w, r.h, 12);
   ctx.fill();
@@ -220,33 +220,44 @@ function drawCard(ctx, sel, i, elapsed) {
     ctx.textAlign = "left";
   }
 
-  drawFighterBust(ctx, sel.previews[i], cx - 75, r.y + 48, 150);
+  const pv = sel.previews[i];
+  pv.x = cx;
+  const pg = ctx.createLinearGradient(0, r.y + 40, 0, r.y + 244);
+  pg.addColorStop(0, "rgba(255,255,255,0.10)");
+  pg.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = pg;
+  ctx.fillRect(r.x + 6, r.y + 40, r.w - 12, 204);
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.ellipse(cx, r.y + 242, 62, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawFighter(ctx, pv, elapsed, { scale: 200 / pv.height, feetY: r.y + 238, noShadow: true, noLabel: true, pose: "taunt" });
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 32px sans-serif";
-  ctx.fillText(name, cx, r.y + 238);
+  ctx.fillText(name, cx, r.y + 272);
   ctx.fillStyle = "#ffd23f";
   ctx.font = "bold 17px sans-serif";
-  ctx.fillText(def.title.toUpperCase(), cx, r.y + 264);
+  ctx.fillText(def.title.toUpperCase(), cx, r.y + 296);
 
   const bars = statBars(name);
-  bars.forEach((b, bi) => drawStatBar(ctx, r.x + 24, r.y + 288 + bi * 30, r.w - 48, b));
+  bars.forEach((b, bi) => drawStatBar(ctx, r.x + 24, r.y + 314 + bi * 30, r.w - 48, b));
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffe14d";
   ctx.font = "bold 16px sans-serif";
-  ctx.fillText(`SUPER: ${sup.name}`, cx, r.y + 402);
+  ctx.fillText(`SUPER: ${sup.name}`, cx, r.y + 424);
   ctx.fillStyle = "#c8c8d8";
   ctx.font = "15px sans-serif";
-  ctx.fillText(sup.blurb, cx, r.y + 424);
+  ctx.fillText(sup.blurb, cx, r.y + 446);
 
-  drawTradeoff(ctx, TRADEOFFS[name], cx, r.y + 452, r.w - 36);
+  drawTradeoff(ctx, TRADEOFFS[name], cx, r.y + 472, r.w - 36);
 
   if ((isP1 && sel.p1Locked) || (isP2 && sel.p2Locked)) {
     ctx.font = "bold 22px sans-serif";
     ctx.fillStyle = "#ffd23f";
-    ctx.fillText("— LOCKED —", cx, r.y + 492);
+    ctx.fillText("— LOCKED —", cx, r.y + 496);
   }
   void elapsed;
 }
@@ -260,8 +271,13 @@ export function drawSelect(ctx, sel, elapsed) {
   ctx.shadowBlur = 18;
   ctx.fillText("CHOOSE YOUR FIGHTER", CONFIG.width / 2, 92);
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "#c8c8d8";
   ctx.font = "18px sans-serif";
+  const cw = ctx.measureText("P1: A / D to pick · F to lock in      P2: ← / → to pick · K to lock in      or click a card").width;
+  ctx.fillStyle = "rgba(8,8,16,0.78)";
+  ctx.beginPath();
+  ctx.roundRect(CONFIG.width / 2 - cw / 2 - 14, 99, cw + 28, 30, 8);
+  ctx.fill();
+  ctx.fillStyle = "#c8c8d8";
   ctx.fillText("P1: A / D to pick · F to lock in      P2: ← / → to pick · K to lock in      or click a card", CONFIG.width / 2, 120);
   for (let i = 0; i < FIGHTER_ORDER.length; i++) drawCard(ctx, sel, i, elapsed);
   ctx.fillStyle = "#9fb2c8";
@@ -315,6 +331,7 @@ export function drawVersus(ctx, sel, elapsed) {
 
   drawVersusStats(ctx, names.p1, 380, 196);
   drawVersusStats(ctx, names.p2, 900, 196);
+
 
   ctx.save();
   ctx.translate(CONFIG.width / 2, 260);
