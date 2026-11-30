@@ -40,6 +40,10 @@ export const input = {
   enterPressed() {
     return justPressed.has("Enter");
   },
+  // True only on the frame the raw key `code` (e.g. "KeyC") went down.
+  keyPressed(code) {
+    return justPressed.has(code);
+  },
   // Call at the end of every frame to clear edge state.
   endFrame() {
     justPressed.clear();

@@ -1,8 +1,10 @@
-// ALLEY KINGS — game loop (session 4: rounds + timer + KO wired in).
-// States: "title" (press Enter) -> "fight" (rounds sub-state:
-// intro / fight / roundEnd / matchEnd). Rounds own the timer, pips,
-// banners and the rematch flow; combat.js owns hit resolution, effects.js
-// owns the KO slow-mo + shake.
+// ALLEY KINGS — game loop (session 6: select + versus + results + shots).
+// States: "title" -> "select" (pick / versus) -> "fight" (rounds sub-state:
+// intro / fight / roundEnd / matchEnd) -> "results" (grade + stats).
+// Rounds own the timer, pips, banners and the rematch flow; combat.js owns
+// hit resolution, effects.js owns the KO slow-mo + shake. ?shot=versus /
+// fight / super / ko plays a deterministic autopilot scene and overrides
+// keyboard input (shots.js).
 
 import { CONFIG } from "./config.js";
 import { input } from "./input.js";
@@ -14,6 +16,9 @@ import { createRounds, startRound, resetMatch, updateRounds } from "./rounds.js"
 import { triggerSuper, updateTaunt } from "./meter.js";
 import { initAudio, playPunch, playKick, playBlock, playParry, playKo, playBell, playSuper, playCheer, playPickup } from "./audio.js";
 import { drawFighter, drawFighterGhost, drawHUD, drawRoundBanner } from "./render.js";
+import { createSelect, resetSelect, attachSelectMouse, selectNames, updateSelect, drawSelect, drawVersus } from "./select.js";
+import { computeGrade, updateResults, drawResults } from "./results.js";
+import { getShotParam, seedRandom, shotConfig } from "./shots.js";
 
 // First user gesture (click / tap) unlocks WebAudio — initAudio is a safe
 // no-op until the browser allows the context.
@@ -22,13 +27,15 @@ window.addEventListener("pointerdown", () => initAudio());
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-const p1 = createFighter("RUST", 380, 1);
-const p2 = createFighter("VOLT", 900, -1);
+let p1 = createFighter("RUST", 380, 1);
+let p2 = createFighter("VOLT", 900, -1);
 const p1Stats = createCombatStats();
 const p2Stats = createCombatStats();
 const fx = createEffects();
 const stage = createStageState();
 const rounds = createRounds();
+const select = createSelect();
+attachSelectMouse(canvas, select);
 
 // HUD state: chip ghost drains slowly toward real hp; meter/combo come
 // straight from the live combat stats; timer/pips/round from rounds.js.
@@ -46,9 +53,39 @@ const hud = {
 };
 
 let state = "title";
+let gradeInfo = null; // { grade, score } for the results screen
 const params = new URLSearchParams(location.search);
-const demoMode = params.get("demo"); // "1" = scripted brawl, "ko" = scripted KO
-if (params.get("fight")) {
+
+// --- deterministic screenshot scenes (?shot=) ---------------------------
+// A shot scene seeds Math.random, jumps straight to its state and plays a
+// fixed autopilot script; keyboard input is ignored while it runs.
+const shotName = getShotParam();
+let demoMode = params.get("demo"); // "1" = scripted brawl, "ko" = scripted KO
+let shotMode = false;
+let shotCfg = null;
+if (shotName) {
+  shotCfg = shotConfig(shotName);
+  if (shotCfg) {
+    shotMode = true;
+    seedRandom(20261130);
+    demoMode = shotCfg.demo;
+  }
+}
+
+if (shotCfg) {
+  if (shotCfg.state === "select") {
+    state = "select";
+    Object.assign(select, shotCfg.selectPreset);
+    applySelectChoices(); // fighters for the versus screen
+  } else if (shotCfg.state === "fight") {
+    state = "fight";
+    if (shotCfg.roundsPreset) {
+      rounds.round = shotCfg.roundsPreset.round;
+      rounds.p1Wins = shotCfg.roundsPreset.p1Wins;
+    }
+    startRound(rounds, p1, p2, p1Stats, p2Stats);
+  }
+} else if (params.get("fight")) {
   state = "fight";
   // Debug hook for screenshots: ?startRound=2 starts the match at round 2
   // with P1 already one round up.
@@ -96,6 +133,38 @@ const demoScripts = {
     { t: 0.6, fn: () => startAttackSafe(p1, "kick") },
     { t: 1.0, fn: () => { p2.x = 700; } }, // VOLT steps away so the pickup is visible
     { t: 2.0, fn: () => { p1.x = 1180; } },
+  ],
+  // Session 6 (?shot=fight): mid-fight frame — p1 lands 7 hits (combo x7),
+  // p2 answers twice, so at capture: p2 HP 32, p1 meter 0.54, a fresh
+  // damage number + impact burst in frame. The defender is re-snapped
+  // into range before every swing so knockback drift cannot whiff a hit.
+  "shot-fight": [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
+    { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 0.7, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    { t: 1.1, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    { t: 1.75, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 2.4, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    { t: 3.05, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 3.6, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 4.15, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+  ],
+  // Session 6 (?shot=super): RUST's WRECKING BALL at full meter.
+  // Fires at fight t=1.0 so the "FIGHT!" round banner (0.7 s) has faded
+  // before the super callout lands — the two big texts must not overlap.
+  "shot-super": [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; p1.meter = 1; } },
+    { t: 1.0, fn: () => trySuper(p1, p2, p1Stats, p2Stats) },
+  ],
+  // Session 6 (?shot=ko): a real mini-brawl in round 2 (p1 already one
+  // round up), then a kick KO -> match ends 2-0 -> results screen.
+  "shot-ko": [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
+    { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 0.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    { t: 1.55, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 1.9, fn: () => { p2.hp = 14; } }, // set up the finishing kick
+    { t: 2.1, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
   ],
 };
 function startAttackSafe(f, kind) {
@@ -163,6 +232,42 @@ function resetMatchStats() {
   hud.p2Chip = 1;
 }
 
+// (Re)create the fighters from the select screen's choices.
+function applySelectChoices() {
+  const names = selectNames(select);
+  p1 = createFighter(names.p1, 380, 1);
+  p2 = createFighter(names.p2, 900, -1);
+}
+
+// Start a fresh match with the current fighters (select or rematch).
+function startFreshMatch() {
+  resetMatch(rounds, p1, p2, p1Stats, p2Stats);
+  resetMatchStats();
+  resetCrates(stage);
+  gradeInfo = null;
+  state = "fight";
+}
+
+// Match just ended (rounds.phase === "matchEnd"): grade the winner,
+// erupt the crowd, pose the fighters for the results screen.
+function enterResults() {
+  if (state === "results") return;
+  const winnerIsP1 = rounds.winner === "p1";
+  const winner = winnerIsP1 ? p1 : p2;
+  const loser = winnerIsP1 ? p2 : p1;
+  const wStats = winnerIsP1 ? p1Stats : p2Stats;
+  gradeInfo = computeGrade(wStats, winnerIsP1 ? rounds.p1Wins : rounds.p2Wins, winner.hp);
+  // Results layout: winner standing left, loser lying right, table centre.
+  winner.x = 300;
+  winner.facing = 1;
+  loser.x = 980;
+  loser.facing = -1;
+  crowdCheer(stage);
+  stage.excitement = 1;
+  stage.cheerT = 3; // crowd keeps jumping while the results are on screen
+  state = "results";
+}
+
 function syncHud(dt) {
   hud.timeLeft = rounds.timeLeft;
   hud.round = rounds.round;
@@ -182,12 +287,38 @@ function update(dt) {
   updateStage(stage, dt);
 
   if (state === "title") {
-    if (input.enterPressed()) {
+    if (!shotMode && input.enterPressed()) {
       initAudio(); // user gesture: unlock WebAudio
-      state = "fight";
-      resetMatch(rounds, p1, p2, p1Stats, p2Stats);
-      resetMatchStats();
-      resetCrates(stage);
+      resetSelect(select);
+      state = "select";
+    }
+    return;
+  }
+
+  // --- character select + versus screen ---
+  if (state === "select") {
+    const wasPick = select.phase === "pick";
+    const result = updateSelect(select, dt, input, { holdVersus: shotMode });
+    // Both locked just now: build the fighters for the versus screen.
+    if (wasPick && select.phase === "versus") applySelectChoices();
+    if (result === "start") {
+      applySelectChoices();
+      startFreshMatch();
+    }
+    updateEffects(fx, dt);
+    return;
+  }
+
+  // --- results screen: rematch (Enter) or change fighter (C) ---
+  if (state === "results") {
+    updateEffects(fx, dt);
+    if (!shotMode) {
+      const action = updateResults(input);
+      if (action === "rematch") startFreshMatch();
+      else if (action === "change") {
+        resetSelect(select);
+        state = "select";
+      }
     }
     return;
   }
@@ -217,15 +348,10 @@ function update(dt) {
     return;
   }
 
-  // --- matchEnd: frozen frame + rematch on Enter ---
+  // --- matchEnd: freeze the frame, then show the results screen ---
   if (rounds.phase === "matchEnd") {
     updateEffects(fx, sdt);
-    if (input.enterPressed()) {
-      initAudio();
-      resetMatch(rounds, p1, p2, p1Stats, p2Stats);
-      resetMatchStats();
-      resetCrates(stage);
-    }
+    enterResults();
     prevPhase = rounds.phase;
     syncHud(dt);
     return;
@@ -322,37 +448,30 @@ function render() {
   ctx.save();
   ctx.translate(shake.x, shake.y);
   drawStage(ctx, elapsed, stage);
-  drawAfterimages(ctx, fx, drawFighterGhost);
-  drawFighter(ctx, p1, elapsed);
-  drawFighter(ctx, p2, elapsed);
+  // Fighters stand in the arena on versus / fight / results — but NOT on
+  // the pick screen, where the cards carry the portraits instead.
+  const showFighters = state !== "select" || select.phase === "versus";
+  if (showFighters) {
+    drawAfterimages(ctx, fx, drawFighterGhost);
+    drawFighter(ctx, p1, elapsed);
+    drawFighter(ctx, p2, elapsed);
+  }
   drawStageLight(ctx, stage);
   drawEffects(ctx, fx);
   drawDamageNumbers(ctx);
-  drawHUD(ctx, p1, p2, hud);
-  drawRoundBanner(ctx, rounds);
+  if (state === "fight") {
+    drawHUD(ctx, p1, p2, hud);
+    drawRoundBanner(ctx, rounds);
+  }
   ctx.restore();
 
-  // --- match-end screen (temporary; full stats screen lands in session 6) ---
-  if (state === "fight" && rounds.phase === "matchEnd") {
-    const winner = rounds.winner === "p1" ? p1 : p2;
-    ctx.fillStyle = "rgba(5,5,12,0.72)";
-    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd23f";
-    ctx.font = "bold 88px sans-serif";
-    ctx.shadowColor = "#ff2e63";
-    ctx.shadowBlur = 28;
-    ctx.fillText(`${winner.name} WINS!`, CONFIG.width / 2, 300);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText(`${rounds.p1Wins} — ${rounds.p2Wins}  ·  BEST OF 3`, CONFIG.width / 2, 372);
-    ctx.font = "24px sans-serif";
-    ctx.fillStyle = "#c8c8d8";
-    ctx.fillText("Full results screen lands in session 6.", CONFIG.width / 2, 424);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 30px sans-serif";
-    ctx.fillText("PRESS ENTER — REMATCH", CONFIG.width / 2, 500);
+  if (state === "select") {
+    if (select.phase === "versus") drawVersus(ctx, select, elapsed);
+    else drawSelect(ctx, select, elapsed);
+  }
+
+  if (state === "results" && gradeInfo) {
+    drawResults(ctx, p1, p2, p1Stats, p2Stats, rounds, gradeInfo);
   }
 
   if (state === "title") {
