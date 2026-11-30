@@ -1,5 +1,6 @@
 
 import { CONFIG } from "./config.js";
+import { drawFighter } from "./render.js";
 
 export function computeGrade(winnerStats, roundsWon, hpLeft) {
   const score =
@@ -93,6 +94,13 @@ export function drawResults(ctx, p1, p2, p1Stats, p2Stats, rounds, gradeInfo) {
     ctx.fillText(String(row.get(p2Stats, rounds, "p2")), tx + tw - 20, y);
     ctx.font = "17px sans-serif";
   });
+
+  const winner = winnerIsP1 ? p1 : p2;
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.ellipse(1075, 584, 62, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawFighter(ctx, winner, 0.6, { scale: 0.8, feetY: 580, noShadow: true, noLabel: true, pose: "taunt" });
 
   const gx = 330;
   const gy = 300;
