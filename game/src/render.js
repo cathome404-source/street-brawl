@@ -419,7 +419,7 @@ export function drawFighter(ctx, fighter, t, o) {
     leg2(18, 38, 30, 22, 1);
   } else if (airborne) {
     const vy = fighter.vy || 0;
-    if (vy < -150) { leg2(-14, -2, 26, 14); leg2(14, 26, 22, 12); }
+    if (vy < -150) { leg2(-14, -2, 46, 16); leg2(14, 26, 42, 14); }
     else if (vy > 150) { leg2(-14, -20, 2, 4); leg2(14, 20, 4, 6); }
     else { leg2(-14, -24, 10, 6); leg2(14, 26, 8, 8); }
   } else if (isKick) {
