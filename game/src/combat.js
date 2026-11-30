@@ -99,6 +99,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   if (!overlap) return null;
 
   attacker.attackHitDone = true;
+  if (fx && fx.shotHold) { damageNumbers.length = 0; fx.bursts.length = 0; }
   const move = attacker.attack.move;
   const cx = defender.facing === 1 ? hurt.x + hurt.w : hurt.x; 
   const cy = box.y + box.h / 2;
