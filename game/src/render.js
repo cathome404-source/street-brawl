@@ -4,6 +4,8 @@
 // combo counters and the footer. All art is procedural canvas shapes.
 
 import { CONFIG } from "./config.js";
+import { attackPhase } from "./fighter.js";
+import { drawSuperAura } from "./effects.js";
 
 // ---- fighter palettes ------------------------------------------------------
 // main = outfit/primary, dark = shading, light = highlight, accent = glow,
@@ -16,6 +18,14 @@ const PALETTES = {
   VOLT: {
     main: "#0ea5c9", dark: "#075a75", light: "#5ee6ff", accent: "#ffe14d",
     skin: "#d9a06b", pants: "#14202e", glow: "#38e1ff",
+  },
+  MIRA: {
+    main: "#7a3fd1", dark: "#3d1a75", light: "#b07fff", accent: "#7dff5e",
+    skin: "#c98d5f", pants: "#1c1426", glow: "#b07fff",
+  },
+  BRUNO: {
+    main: "#8a8f98", dark: "#43484f", light: "#c9ced6", accent: "#ffd23f",
+    skin: "#b98a5e", pants: "#2e2a1e", glow: "#ffd23f",
   },
 };
 
@@ -41,18 +51,33 @@ export function drawFighter(ctx, fighter, t) {
   const armSwing = moving ? Math.sin(walk) * 9 : 0;
   const airborne = !fighter.grounded;
 
-  // Ground shadow (shrinks while jumping)
+  // --- pose state (session 3) ---
+  const st = fighter.state || "idle";
+  const phase = attackPhase(fighter);
+  const isJab = st === "attack" && fighter.attack && fighter.attack.kind === "jab";
+  const isKick = st === "attack" && fighter.attack && fighter.attack.kind === "kick";
+  // Limb extension 0..1: ramps up through startup, full during active frames.
+  const ext = st === "attack"
+    ? phase === "active" ? 1 : phase === "startup" ? 0.45 : 0.35
+    : 0;
+
+  // Ground shadow (shrinks while jumping; stretches when lying KO'd)
   const shadowScale = fighter.grounded ? 1 : 0.6;
   ctx.fillStyle = "rgba(0,0,0,0.5)";
   ctx.beginPath();
-  ctx.ellipse(fighter.x, floorY + 8, W * 0.55 * shadowScale, 9, 0, 0, Math.PI * 2);
+  if (st === "ko") ctx.ellipse(fighter.x - fighter.facing * 60, floorY + 8, W * 0.9, 10, 0, 0, Math.PI * 2);
+  else ctx.ellipse(fighter.x, floorY + 8, W * 0.55 * shadowScale, 9, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Super aura (placeholder glow while the meter is full).
+  drawSuperAura(ctx, fighter);
 
   ctx.save();
   ctx.translate(fighter.x, feetY);
   ctx.scale(fighter.facing, 1);
-  // Aggressive forward lean, deeper when walking
-  ctx.rotate(moving ? 0.10 : 0.06);
+  // Aggressive forward lean; hit knocks the body backward, KO lies flat.
+  const lean = st === "ko" ? -1.45 : st === "hit" ? -0.20 : st === "taunt" ? -0.10 : moving ? 0.10 : 0.06;
+  ctx.rotate(lean);
 
   const hipY = -H * 0.50;
   const shoulderY = -H * 0.82;
@@ -66,6 +91,19 @@ export function drawFighter(ctx, fighter, t) {
     ctx.ellipse(-14, hipY + 34, 15, 30, 0.5, 0, Math.PI * 2);
     ctx.ellipse(16, hipY + 26, 15, 28, -0.6, 0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (isKick) {
+    // Back leg planted, front leg extended straight forward
+    ctx.beginPath();
+    ctx.ellipse(-18, hipY + 42, 16, 46, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(28 + ext * 46, hipY + 18 + ext * 6, 46, 14, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    // Extended boot
+    ctx.fillStyle = "#17171c";
+    ctx.fillRect(52 + ext * 46, hipY + 6 + ext * 6, 30, 14);
+    ctx.fillStyle = pal.pants;
+    ctx.fillRect(-36, -16, 30, 14);
   } else {
     // Back leg
     ctx.beginPath();
@@ -82,14 +120,26 @@ export function drawFighter(ctx, fighter, t) {
   }
 
   // -- back arm (darker, behind torso) --
-  ctx.fillStyle = pal.dark;
-  ctx.beginPath();
-  ctx.ellipse(-W * 0.42, shoulderY + 34, 13, 34, 0.5 + armSwing * 0.01, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = pal.skin;
-  ctx.beginPath();
-  ctx.arc(-W * 0.42 - 8, shoulderY + 58, 11, 0, Math.PI * 2);
-  ctx.fill();
+  if (st === "block") {
+    // Crossed guard: both forearms form an X in front of the chest
+    ctx.fillStyle = pal.dark;
+    ctx.beginPath();
+    ctx.ellipse(-W * 0.30, shoulderY + 30, 12, 34, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.arc(-W * 0.30 + 12, shoulderY + 6, 11, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = pal.dark;
+    ctx.beginPath();
+    ctx.ellipse(-W * 0.42, shoulderY + 34, 13, 34, 0.5 + armSwing * 0.01, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.arc(-W * 0.42 - 8, shoulderY + 58, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // -- torso: broad chest, muscle shading --
   const chest = ctx.createLinearGradient(0, shoulderY, 0, hipY);
@@ -128,22 +178,58 @@ export function drawFighter(ctx, fighter, t) {
   ctx.arc(W * 0.44, shoulderY + 2, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // -- front arm: raised guard fist near the chin --
+  // -- front arm: guard fist, extended jab, crossed block, or raised taunt --
   const guardY = airborne ? shoulderY - 6 : shoulderY + 18 + armSwing * 0.5;
-  ctx.fillStyle = pal.skin;
-  ctx.beginPath();
-  ctx.ellipse(W * 0.40, shoulderY + 34, 13, 32, -0.55, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(W * 0.52, guardY, 13, 0, Math.PI * 2);
-  ctx.fill();
-  // Knuckle wrap
-  ctx.fillStyle = pal.accent;
-  ctx.beginPath();
-  ctx.arc(W * 0.52, guardY, 13, -0.6, 0.9);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = pal.accent;
-  ctx.stroke();
+  if (isJab) {
+    // Straight punch: arm stretched forward, fist at full extension
+    const reach = 34 + ext * 62;
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.40 + reach * 0.45, shoulderY + 26, 40, 12, -0.06, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W * 0.40 + reach, shoulderY + 24, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(W * 0.40 + reach, shoulderY + 24, 14, -0.6, 0.9);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = pal.accent;
+    ctx.stroke();
+  } else if (st === "block") {
+    // Crossed forearms in front of the chest (the X of the guard)
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.34, shoulderY + 30, 12, 34, -0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W * 0.34 - 12, shoulderY + 6, 11, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (st === "taunt") {
+    // Both arms raised, palms up — "come on!"
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.46, shoulderY - 6, 12, 30, -1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W * 0.52, shoulderY - 30, 11, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = pal.skin;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.40, shoulderY + 34, 13, 32, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W * 0.52, guardY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    // Knuckle wrap
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(W * 0.52, guardY, 13, -0.6, 0.9);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = pal.accent;
+    ctx.stroke();
+  }
 
   // -- head: jaw, headband, glowing eyes, angry brow --
   const hy = headY + breathe * 0.5;
@@ -194,6 +280,32 @@ export function drawFighter(ctx, fighter, t) {
 
   ctx.restore();
 
+  // White hit flash: translucent silhouette over the body while hitFlashT runs
+  if (fighter.hitFlashT > 0) {
+    const a = Math.min(0.42, (fighter.hitFlashT / 0.22) * 0.42);
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath();
+    ctx.ellipse(fighter.x, feetY - H * 0.5, W * 0.48, H * 0.46, fighter.facing * (st === "hit" ? -0.2 : 0), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Guard flash: bright cyan arc in front of a blocking fighter
+  if (fighter.blockFlashT > 0) {
+    const a = Math.min(0.85, (fighter.blockFlashT / 0.25) * 0.85);
+    const gx = fighter.x + fighter.facing * (W * 0.55);
+    const gy = feetY - H * 0.62;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = "#7df3ff";
+    ctx.lineWidth = 5;
+    ctx.shadowColor = "#38e1ff";
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 44, -Math.PI * 0.62, Math.PI * 0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Name label above the fighter
   ctx.font = "bold 19px sans-serif";
   ctx.textAlign = "center";
@@ -202,6 +314,22 @@ export function drawFighter(ctx, fighter, t) {
   ctx.shadowBlur = 4;
   ctx.fillText(fighter.name, fighter.x, feetY - H - 14);
   ctx.shadowBlur = 0;
+}
+
+// Faded ghost silhouette for afterimages (effects.js draws these behind the
+// fighters). `g` = { x, yOffset, facing, name, life }.
+export function drawFighterGhost(ctx, g) {
+  const pal = PALETTES[g.name] || PALETTES.RUST;
+  const feetY = CONFIG.floorY + g.yOffset;
+  const H = 240;
+  const W = 110;
+  ctx.fillStyle = pal.main;
+  ctx.beginPath();
+  ctx.ellipse(g.x, feetY - H * 0.5, W * 0.5, H * 0.48, 0.08 * g.facing, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(g.x + g.facing * 6, feetY - H * 0.92, 20, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // Small bust portrait for the HUD (same palette, head + shoulders).

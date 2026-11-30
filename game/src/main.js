@@ -1,41 +1,28 @@
-// ALLEY KINGS — game loop (session 2: arena + visual fighter + HUD).
-// States: "title" (press Enter) -> "fight" (two fighters walk/jump).
-// Combat, rounds, supers and effects land in later sessions.
+// ALLEY KINGS — game loop (session 3: core combat + effects wired in).
+// States: "title" (press Enter) -> "fight" (two fighters, real combat).
+// Rounds / supers / select land in later sessions; a KO here shows the
+// callout + slow-mo and Enter rematches the round.
 
 import { CONFIG } from "./config.js";
 import { input } from "./input.js";
 import { createStageState, updateStage, drawStage, drawStageLight } from "./stage.js";
-import { drawFighter, drawHUD } from "./render.js";
+import { createFighter, updateFighter } from "./fighter.js";
+import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers } from "./combat.js";
+import { createEffects, updateEffects, drawEffects, drawAfterimages, shakeOffset } from "./effects.js";
+import { drawFighter, drawFighterGhost, drawHUD } from "./render.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-function makeFighter(name, color, skin, x, facing) {
-  return {
-    name,
-    color,
-    skin,
-    x,
-    yOffset: 0, // 0 = on the floor; negative while airborne
-    vy: 0,
-    width: CONFIG.fighterWidth,
-    height: CONFIG.fighterHeight,
-    facing, // 1 = faces right, -1 = faces left
-    hp: CONFIG.maxHp,
-    maxHp: CONFIG.maxHp,
-    grounded: true,
-    moving: false,
-    walkPhase: 0,
-  };
-}
-
-const p1 = makeFighter("RUST", "#c33d21", "#e8b98a", 380, 1);
-const p2 = makeFighter("VOLT", "#1899c2", "#d9a06b", 900, -1);
-
+const p1 = createFighter("RUST", 380, 1);
+const p2 = createFighter("VOLT", 900, -1);
+const p1Stats = createCombatStats();
+const p2Stats = createCombatStats();
+const fx = createEffects();
 const stage = createStageState();
 
-// HUD state: chip ghost drains slowly toward real hp; meter/combo are
-// wired to real combat in sessions 3-4 (0 until then).
+// HUD state: chip ghost drains slowly toward real hp; meter/combo come
+// straight from the live combat stats.
 const hud = {
   timeLeft: CONFIG.roundTime,
   round: 1,
@@ -50,41 +37,76 @@ const hud = {
 };
 
 let state = "title";
-if (new URLSearchParams(location.search).get("fight")) state = "fight";
+const params = new URLSearchParams(location.search);
+if (params.get("fight")) state = "fight";
+const demoMode = params.get("demo") === "1"; // scripted fight for screenshots
 let timeLeft = CONFIG.roundTime;
 let elapsed = 0;
+let koAt = -1; // elapsed time of the KO (rematch prompt after 2.5 s)
 let last = performance.now();
 
-function updateFighter(f, player, dt) {
-  const speed = CONFIG.walkSpeed;
+// --- scripted demo fight (?demo=1): walks the fighters together and trades
+// blows on a fixed timeline so screenshots show real combat effects. ---
+const demoScript = [
+  { t: 0.6, fn: () => { p1.x = 560; p2.x = 720; } },
+  { t: 1.0, fn: () => startAttackSafe(p1, "jab") },
+  { t: 1.5, fn: () => startAttackSafe(p2, "jab") },
+  { t: 2.0, fn: () => startAttackSafe(p1, "kick") },
+  { t: 2.6, fn: () => startAttackSafe(p2, "kick") },
+  { t: 3.1, fn: () => startAttackSafe(p1, "jab") },
+  { t: 3.5, fn: () => startAttackSafe(p1, "kick") },
+  { t: 4.2, fn: () => startAttackSafe(p2, "jab") },
+  { t: 4.7, fn: () => startAttackSafe(p1, "kick") },
+];
+let demoStep = 0;
+function startAttackSafe(f, kind) {
+  // Demo calls the fighter directly so the script works even mid-walk.
+  if (f.state === "ko" || f.state === "hit" || f.state === "attack") return;
+  f.state = "attack";
+  f.stateT = 0;
+  f.attack = { kind, move: f.def.moves[kind], frame: 0 };
+  f.attackHitDone = false;
+}
+function runDemo() {
+  while (demoStep < demoScript.length && elapsed >= demoScript[demoStep].t) {
+    demoScript[demoStep].fn();
+    demoStep++;
+  }
+}
+
+function resetRound() {
+  for (const [f, s] of [[p1, p1Stats], [p2, p2Stats]]) {
+    f.hp = f.maxHp;
+    f.x = f === p1 ? 380 : 900;
+    f.yOffset = 0;
+    f.vy = 0;
+    f.kbVx = 0;
+    f.state = "idle";
+    f.stateT = 0;
+    f.attack = null;
+    f.stunT = 0;
+    f.meter = 0;
+    f.facing = f === p1 ? 1 : -1;
+    Object.assign(s, createCombatStats());
+  }
+  timeLeft = CONFIG.roundTime;
+  koAt = -1;
+  demoStep = 0;
+}
+
+function controlsFor(player) {
   let move = 0;
   if (input.held(player, "left")) move -= 1;
   if (input.held(player, "right")) move += 1;
-  f.x += move * speed * dt;
-  f.moving = move !== 0;
-  if (f.moving) f.walkPhase += dt * 11;
-
-  if (input.pressed(player, "jump") && f.grounded) {
-    f.vy = -CONFIG.jumpVelocity;
-    f.grounded = false;
-  }
-
-  if (!f.grounded) {
-    f.vy += CONFIG.gravity * dt;
-    f.yOffset += f.vy * dt;
-    if (f.yOffset >= 0) {
-      f.yOffset = 0;
-      f.vy = 0;
-      f.grounded = true;
-    }
-  }
-
-  // Keep fighters inside the arena and apart.
-  const half = f.width / 2;
-  f.x = Math.max(half + 20, Math.min(CONFIG.width - half - 20, f.x));
-
-  // Face the opponent.
-  f.facing = f === p1 ? (p2.x >= f.x ? 1 : -1) : (p1.x >= f.x ? 1 : -1);
+  return {
+    move,
+    jumpPressed: input.pressed(player, "jump"),
+    blockHeld: input.held(player, "block"),
+    blockPressed: input.pressed(player, "block"),
+    jabPressed: input.pressed(player, "jab"),
+    kickPressed: input.pressed(player, "kick"),
+    tauntPressed: input.pressed(player, "taunt"),
+  };
 }
 
 function update(dt) {
@@ -96,8 +118,26 @@ function update(dt) {
     return;
   }
 
-  updateFighter(p1, "p1", dt);
-  updateFighter(p2, "p2", dt);
+  // --- hitstop: freeze fighters + combat for N frames, render continues ---
+  if (fx.hitstopFrames > 0) {
+    fx.hitstopFrames -= 1;
+    updateEffects(fx, dt);
+    return;
+  }
+
+  // --- slow-mo scales the whole update ---
+  const sdt = dt * fx.timeScale;
+
+  if (demoMode) runDemo();
+
+  const c1 = controlsFor("p1");
+  const c2 = controlsFor("p2");
+  updateFighter(p1, sdt, c1);
+  updateFighter(p2, sdt, c2);
+
+  // Face the opponent (unless KO'd).
+  if (p1.state !== "ko") p1.facing = p2.x >= p1.x ? 1 : -1;
+  if (p2.state !== "ko") p2.facing = p1.x >= p2.x ? 1 : -1;
 
   // Push fighters apart so they cannot overlap.
   const minGap = (p1.width + p2.width) / 2;
@@ -109,19 +149,58 @@ function update(dt) {
     p2.x += push * dir;
   }
 
-  timeLeft = Math.max(0, timeLeft - dt);
+  // Resolve hits both ways (a move connects once per swing).
+  const r1 = resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage);
+  const r2 = resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage);
+  if ((r1 && r1.kind === "ko") || (r2 && r2.kind === "ko")) koAt = elapsed;
+
+  // Combo counters decay when the chain goes quiet for >1.2 s.
+  if (elapsed - p1Stats.lastHitT > CONFIG.comboResetSeconds) p1Stats.hits = 0;
+  if (elapsed - p2Stats.lastHitT > CONFIG.comboResetSeconds) p2Stats.hits = 0;
+
+  // Landing dust when a jump ends.
+  if (p1.grounded && p1._wasAirborne) fx.spawnDust(p1.x, CONFIG.floorY, 4);
+  if (p2.grounded && p2._wasAirborne) fx.spawnDust(p2.x, CONFIG.floorY, 4);
+  p1._wasAirborne = !p1.grounded;
+  p2._wasAirborne = !p2.grounded;
+
+  updateEffects(fx, sdt);
+  updateDamageNumbers(sdt);
+
+  // Rematch after a KO (rounds flow proper lands in session 4).
+  if (koAt >= 0 && elapsed - koAt > 2.5 && input.enterPressed()) resetRound();
+
+  timeLeft = Math.max(0, timeLeft - sdt);
   hud.timeLeft = timeLeft;
-  // Chip ghost drains slowly toward the real hp (no damage yet in session 2).
+  hud.p1Combo = p1Stats.hits;
+  hud.p2Combo = p2Stats.hits;
+  hud.p1Meter = p1.meter;
+  hud.p2Meter = p2.meter;
+  // Chip ghost drains slowly toward the real hp.
   hud.p1Chip += (p1.hp / p1.maxHp - hud.p1Chip) * Math.min(1, dt * 2);
   hud.p2Chip += (p2.hp / p2.maxHp - hud.p2Chip) * Math.min(1, dt * 2);
 }
 
 function render() {
+  const shake = shakeOffset(fx);
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
   drawStage(ctx, elapsed, stage);
+  drawAfterimages(ctx, fx, drawFighterGhost);
   drawFighter(ctx, p1, elapsed);
   drawFighter(ctx, p2, elapsed);
   drawStageLight(ctx, stage);
+  drawEffects(ctx, fx);
+  drawDamageNumbers(ctx);
   drawHUD(ctx, p1, p2, hud);
+  ctx.restore();
+
+  if (koAt >= 0 && elapsed - koAt > 2.5) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("PRESS ENTER — REMATCH", CONFIG.width / 2, 480);
+  }
 
   if (state === "title") {
     ctx.fillStyle = "rgba(5,5,12,0.66)";
