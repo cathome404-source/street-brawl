@@ -37,7 +37,7 @@ export const CONFIG = {
   meterOnTaunt: 0.25, // meter gained by a completed taunt
   tauntSeconds: 0.9, // taunt pose length (vulnerable the whole time)
   superSlowMoSeconds: 0.5, // cinematic slow-mo on every super
-  superFlashSeconds: 0.45, // full-screen flash on every super
+  superFlashSeconds: 0.35, // full-screen flash on every super
 
   // Stage pickups (stage.js)
   pickupHealth: 10, // HP restored by a health pickup

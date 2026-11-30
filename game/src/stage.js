@@ -52,11 +52,13 @@ const LAYER_MID = buildLayer(6, 190, 400, 2);
 const LAYER_NEAR = buildLayer(5, 260, 470, 3);
 
 // Neon signs mounted on the mid/near buildings (original names only).
+// RAMEN sits at the far left and 24H at the far right so neither sits
+// behind a fighter's name label or a super callout in the middle arena.
 const SIGNS = [
   { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0 },
-  { text: "RAMEN", x: 520, y: 300, size: 26, color: "#ffd23f", phase: 1.3 },
-  { text: "24H", x: 880, y: 250, size: 30, color: "#38e1ff", phase: 2.1 },
-  { text: "FIGHT CLUB", x: 1000, y: 380, size: 24, color: "#ff7a3c", phase: 0.7 },
+  { text: "RAMEN", x: 30, y: 420, size: 26, color: "#ffd23f", phase: 1.3 },
+  { text: "24H", x: 1120, y: 250, size: 30, color: "#38e1ff", phase: 2.1 },
+  { text: "FIGHT CLUB", x: 1000, y: 300, size: 24, color: "#ff7a3c", phase: 0.7 },
 ];
 
 // Crowd silhouettes behind the fence (fixed x, bob phase per person).
@@ -640,8 +642,8 @@ export function drawStage(ctx, t, state) {
   // Neon reflections smeared on the wet asphalt
   const reflections = [
     { x: 150, w: 150, color: "#ff2e63" },
-    { x: 520, w: 90, color: "#ffd23f" },
-    { x: 880, w: 70, color: "#38e1ff" },
+    { x: 30, w: 90, color: "#ffd23f" },
+    { x: 1120, w: 70, color: "#38e1ff" },
     { x: 1000, w: 130, color: "#ff7a3c" },
   ];
   for (const r of reflections) {

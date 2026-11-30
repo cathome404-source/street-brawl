@@ -23,8 +23,9 @@ export const TRADEOFFS = {
 };
 
 // Only numbers that are really in the game: 4 fighters, 16 moves
-// (jab/kick/super/taunt x 4), best of 3, super meter, 60 fps.
-export const KPI_STRIP = "4 FIGHTERS · 16 MOVES · BEST OF 3 · SUPER METER · 60 FPS";
+// (jab/kick/super/taunt x 4), best of 3, super meter, 4 super moves
+// (one signature super per fighter). No FPS claim — nothing measures it.
+export const KPI_STRIP = "4 FIGHTERS · 16 MOVES · BEST OF 3 · SUPER METER · 4 SUPER MOVES";
 
 const VERSUS_SECONDS = 1.4; // versus screen holds this long, then the match starts
 
@@ -267,6 +268,10 @@ function drawCard(ctx, sel, i, elapsed) {
   bars.forEach((b, bi) => drawStatBar(ctx, r.x + 24, r.y + 288 + bi * 30, r.w - 48, b));
 
   // Signature super (16px: "SUPER: LIGHTNING FLURRY" must fit the card).
+  // NOTE: drawStatBar above leaves textAlign "left" — reset to centre
+  // here, or the name starts at the card centre and runs off the right
+  // edge under the next card (S7 visual check caught this).
+  ctx.textAlign = "center";
   ctx.fillStyle = "#ffe14d";
   ctx.font = "bold 16px sans-serif";
   ctx.fillText(`SUPER: ${sup.name}`, cx, r.y + 402);

@@ -582,7 +582,7 @@ export function drawFooter(ctx) {
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(200,200,216,0.75)";
   ctx.fillText(
-    "P1: A/D move · W jump · F jab · G kick · H super · T taunt      P2: ←/→ move · ↑ jump · K jab · L kick · ; super · P taunt      P pause",
+    "P1: A/D move · W jump · F jab · G kick · H super · T taunt      P2: ←/→ move · ↑ jump · K jab · L kick · ; super · P taunt",
     width / 2,
     height - 10,
   );

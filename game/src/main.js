@@ -2,7 +2,7 @@
 // States: "title" -> "select" (pick / versus) -> "fight" (rounds sub-state:
 // intro / fight / roundEnd / matchEnd) -> "results" (grade + stats).
 // Rounds own the timer, pips, banners and the rematch flow; combat.js owns
-// hit resolution, effects.js owns the KO slow-mo + shake. ?shot=versus /
+// hit resolution, effects.js owns the KO slow-mo + shake. ?shot=select /
 // fight / super / ko plays a deterministic autopilot scene and overrides
 // keyboard input (shots.js).
 
@@ -10,7 +10,7 @@ import { CONFIG } from "./config.js";
 import { input } from "./input.js";
 import { createStageState, updateStage, drawStage, drawStageLight, checkCrateHit, updatePickups, crowdCheer, resetCrates } from "./stage.js";
 import { createFighter, updateFighter, getAttackBox } from "./fighter.js";
-import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers } from "./combat.js";
+import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers, spawnDamageNumber } from "./combat.js";
 import { createEffects, updateEffects, drawEffects, drawAfterimages, shakeOffset } from "./effects.js";
 import { createRounds, startRound, resetMatch, updateRounds } from "./rounds.js";
 import { triggerSuper, updateTaunt } from "./meter.js";
@@ -99,6 +99,12 @@ if (shotCfg) {
 let elapsed = 0;
 let demoT = 0; // seconds since the current round's fight phase began
 let demoStep = 0;
+// Scripted block holds for shot scenes: the demo sets a fighter's block
+// state directly (bypassing the keyboard edge), and the hold keeps the
+// block branch in fighter.js from dropping it the next frame. Lets a shot
+// script stage a real parry (press) and a real block (hold) with the
+// live combat rules — no input is faked, the keys just never go down.
+let demoHold = { p1Block: false, p2Block: false };
 let prevPhase = rounds.phase;
 let last = performance.now();
 
@@ -135,9 +141,15 @@ const demoScripts = {
     { t: 2.0, fn: () => { p1.x = 1180; } },
   ],
   // Session 6 (?shot=fight): mid-fight frame — p1 lands 7 hits (combo x7),
-  // p2 answers twice, so at capture: p2 HP 32, p1 meter 0.54, a fresh
+  // p2 answers twice, so at capture: p2 HP 26, p1 meter 0.54, a fresh
   // damage number + impact burst in frame. The defender is re-snapped
   // into range before every swing so knockback drift cannot whiff a hit.
+  // Session 7 (cover staging): the duel detours to the right-edge crates
+  // at the very end (t=4.3) — a kick smashes the top crate (debris +
+  // health pickup fresh in frame) — and the passing car is forced into
+  // the left half of the arena (carX 300) so its headlight sweep is in
+  // the frame too. The detour is last so the debris is still flying at
+  // capture (~0.3 s after the smash, debris lives 1.4–2.0 s).
   "shot-fight": [
     { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
     { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
@@ -147,7 +159,8 @@ const demoScripts = {
     { t: 2.4, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
     { t: 3.05, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
     { t: 3.6, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
-    { t: 4.15, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 4.3, fn: () => { p1.x = 1060; p2.x = 1150; startAttackSafe(p1, "kick"); } },
+    { t: 4.55, fn: () => { p2.x = 700; stage.carActive = true; stage.carX = 300; stage.carWash = 0.53; } },
   ],
   // Session 6 (?shot=super): RUST's WRECKING BALL at full meter.
   // Fires at fight t=1.0 so the "FIGHT!" round banner (0.7 s) has faded
@@ -156,15 +169,25 @@ const demoScripts = {
     { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; p1.meter = 1; } },
     { t: 1.0, fn: () => trySuper(p1, p2, p1Stats, p2Stats) },
   ],
-  // Session 6 (?shot=ko): a real mini-brawl in round 2 (p1 already one
-  // round up), then a kick KO -> match ends 2-0 -> results screen.
+  // Session 7 (?shot=ko): a real mini-brawl in round 2 (p1 already one
+  // round up) that exercises block, parry, counter AND super before the
+  // KO, so the results table shows no zeroes: P1 BLOCKS 1 (t=2.3, held
+  // block long past the parry window), PARRIES 1 (t=1.5, P2's jab lands
+  // inside the 8-frame parry window), COUNTERS 1 (t=2.9, P1's 6f jab
+  // lands while P2's 8f kick is still winding up), SUPERS USED 1 (t=3.5,
+  // WRECKING BALL), then a kick KO -> match ends 2-0 -> results screen.
   "shot-ko": [
     { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
     { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
     { t: 0.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
-    { t: 1.55, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
-    { t: 1.9, fn: () => { p2.hp = 14; } }, // set up the finishing kick
-    { t: 2.1, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    { t: 1.5, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    { t: 1.53, fn: () => { p1.state = "block"; p1.stateT = 0; p1.blockPressedT = 0; demoHold.p1Block = true; } },
+    { t: 2.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    { t: 2.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 2.95, fn: () => { demoHold.p1Block = false; startAttackSafe(p2, "kick"); } },
+    { t: 3.5, fn: () => { p2.x = p1.x + 155; p1.meter = 1; trySuper(p1, p2, p1Stats, p2Stats); } },
+    { t: 4.6, fn: () => { p2.hp = 14; } }, // set up the finishing kick
+    { t: 4.8, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
   ],
 };
 function startAttackSafe(f, kind) {
@@ -181,6 +204,9 @@ function startAttackSafe(f, kind) {
 function trySuper(attacker, defender, attackerStats, defenderStats) {
   const r = triggerSuper(attacker, defender, fx, stage, attackerStats, defenderStats);
   if (!r) return null;
+  // The super's total damage as one big floating number (supers land all
+  // their hits at once in meter.js, so combat.js never spawns one).
+  spawnDamageNumber(defender.x, CONFIG.floorY - defender.height * 0.7, String(r.damage), "#ffd23f", "#ff5a2e", 56, 1.4);
   playSuper();
   playCheer();
   crowdCheer(stage);
@@ -215,7 +241,9 @@ function controlsFor(player) {
   return {
     move,
     jumpPressed: input.pressed(player, "jump"),
-    blockHeld: input.held(player, "block"),
+    // Scripted shot scenes hold block via demoHold (see demoScripts);
+    // a real key hold works exactly as before.
+    blockHeld: input.held(player, "block") || demoHold[`${player}Block`],
     blockPressed: input.pressed(player, "block"),
     jabPressed: input.pressed(player, "jab"),
     kickPressed: input.pressed(player, "kick"),
@@ -257,8 +285,9 @@ function enterResults() {
   const loser = winnerIsP1 ? p2 : p1;
   const wStats = winnerIsP1 ? p1Stats : p2Stats;
   gradeInfo = computeGrade(wStats, winnerIsP1 ? rounds.p1Wins : rounds.p2Wins, winner.hp);
-  // Results layout: winner standing left, loser lying right, table centre.
-  winner.x = 300;
+  // Results layout: winner standing left (clear of the grade badge at
+  // x=330), loser lying right, table centre.
+  winner.x = 200;
   winner.facing = 1;
   loser.x = 980;
   loser.facing = -1;

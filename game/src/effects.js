@@ -206,13 +206,16 @@ export function drawAfterimages(ctx, fx, drawGhost) {
 
 export function drawEffects(ctx, fx) {
   // --- super flash: full-screen colour wash, drawn first (under bursts) ---
+  // Kept light (0.20 colour + 0.10 white) so the arena, rain and crowd
+  // stay readable through a super — a heavy wash turned the frame into
+  // brown fog in the S6 screenshots.
   if (fx.flash) {
     const p = fx.flash.life / fx.flash.maxLife;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, p) * 0.42;
+    ctx.globalAlpha = Math.max(0, p) * 0.20;
     ctx.fillStyle = fx.flash.color;
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
-    ctx.globalAlpha = Math.max(0, p) * 0.25;
+    ctx.globalAlpha = Math.max(0, p) * 0.10;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
     ctx.restore();

@@ -5,9 +5,10 @@
 // input: the scenes play themselves and never advance past the target
 // frame on their own (versus holds, results holds).
 //
-//   ?shot=versus — select with both players locked: versus screen + KPI strip
-//   ?shot=fight  — mid-fight: HP down, 6-hit combo live, meter >50%,
-//                  damage number + impact burst in frame
+//   ?shot=select  — character select: all 4 fighter cards + KPI strip
+//   ?shot=fight   — mid-fight: HP down, 7-hit combo live, meter >50%,
+//                   damage number + impact burst in frame, crate smashed
+//                   + pickup visible, passing car mid-arena
 //   ?shot=super  — RUST's WRECKING BALL at full meter: flash + aura + callout
 //   ?shot=ko     — match decided 2-0 by a real KO: results screen, grade,
 //                  stats table, REMATCH / CHANGE FIGHTER
@@ -34,11 +35,11 @@ export function seedRandom(seed) {
 // is applied before the round starts; `selectPreset` pre-locks the select.
 export function shotConfig(name) {
   switch (name) {
-    case "versus":
+    case "select":
       return {
         state: "select",
-        selectPreset: { p1: 0, p2: 1, p1Locked: true, p2Locked: true, phase: "versus", versusT: 0 },
-        holdVersus: true,
+        selectPreset: { p1: 0, p2: 1, p1Locked: false, p2Locked: false, phase: "pick", versusT: 0 },
+        holdVersus: false,
         demo: null,
         roundsPreset: null,
       };

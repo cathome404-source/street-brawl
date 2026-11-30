@@ -54,8 +54,8 @@ export function drawDamageNumbers(ctx) {
   }
 }
 
-function spawnDamageNumber(x, y, text, color, glow, size) {
-  damageNumbers.push({ x, y, text, color, glow, size, life: 0.9 });
+export function spawnDamageNumber(x, y, text, color, glow, size, life = 0.9) {
+  damageNumbers.push({ x, y, text, color, glow, size, life });
 }
 
 // True when the defender is in the startup frames of their own attack —
