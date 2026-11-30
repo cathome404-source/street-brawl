@@ -2,19 +2,19 @@
 import { CONFIG } from "./config.js";
 
 export const SUPERS = {
-  RUST: {
+  RAKA: {
     name: "WRECKING BALL",
     color: "#ff5a2e",
     hits: [{ damage: 25 }],
     range: 150,
     blurb: "leaping overhead slam",
   },
-  VOLT: {
-    name: "LIGHTNING FLURRY",
-    color: "#38e1ff",
+  BIMA: {
+    name: "ANGIN SAKTI",
+    color: "#2dd4bf",
     hits: [{ damage: 5 }, { damage: 5 }, { damage: 5 }, { damage: 5 }, { damage: 5 }],
     range: 170,
-    blurb: "dash, 5-hit lightning combo",
+    blurb: "dash, 5-hit wind combo",
   },
   MIRA: {
     name: "VIPER STORM",
@@ -111,7 +111,7 @@ export function triggerSuper(attacker, defender, fx, stage, attackerStats, defen
 
   const cx = defender.x;
   const cy = CONFIG.floorY - defender.height * 0.6;
-  if (attacker.name === "VOLT") {
+  if (attacker.name === "BIMA") {
     attacker.x = defender.x - attacker.facing * (attacker.width / 2 + defender.width / 2 + 6);
     if (fx) {
       fx.addAfterimage(attacker);
@@ -147,8 +147,8 @@ export function triggerSuper(attacker, defender, fx, stage, attackerStats, defen
     fx.spawnImpactBurst(cx, cy, 2);
     fx.spawnSpark(cx, cy, def.color);
     if (attacker.name === "BRUNO") fx.spawnDust(defender.x, CONFIG.floorY, 18);
-    if (attacker.name === "VOLT") {
-      for (let i = 0; i < 4; i++) fx.spawnSpark(cx + (i - 1.5) * 40, cy - i * 12, "#bff6ff");
+    if (attacker.name === "BIMA") {
+      for (let i = 0; i < 4; i++) fx.spawnSpark(cx + (i - 1.5) * 40, cy - i * 12, "#a7f3d0");
     }
     if (ko) {
       fx.triggerSlowMo(CONFIG.koSlowMoSeconds, CONFIG.slowMoScale);
