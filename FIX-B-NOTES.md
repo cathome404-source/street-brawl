@@ -55,8 +55,8 @@ Commit: lihat `git log` di bawah.
 
 - `1cf9cea` — fix(arena): deeper skyline, new neon, street props,
   varied crowd, 2-layer rain (semua perubahan di atas).
-- `GYM` reposition fix: commit lanjutan setelah verifikasi visual
-  (lihat git log; SHA dicatat di laporan akhir).
+- `15e2371` — fix(arena): move GYM neon clear of the combo plate +
+  notes (GYM 66→220 + refleksi, setelah verifikasi visual).
 
 ## Harness / regresi
 
