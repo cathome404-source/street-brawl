@@ -49,6 +49,9 @@ export function drawDamageNumbers(ctx) {
     ctx.shadowBlur = 14;
     ctx.fillStyle = n.color;
     ctx.fillText(n.text, n.x, n.y);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    ctx.strokeText(n.text, n.x, n.y);
     ctx.shadowBlur = 0;
     ctx.restore();
   }
@@ -198,7 +201,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
   // Damage number: gold for counter, white for normal, bigger for heavy.
   const numColor = isCounter ? "#ffd23f" : "#ffffff";
   const numGlow = isCounter ? "#ff5a2e" : "#ff2e63";
-  const numSize = move.heavy ? 44 : 34;
+  const numSize = move.heavy ? 52 : 40;
   spawnDamageNumber(cx, cy - 34, `${damage}`, numColor, numGlow, numSize);
 
   if (fx) {
