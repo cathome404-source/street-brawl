@@ -82,6 +82,8 @@ export function createFighter(defName, x, facing) {
     grounded: true,
     moving: false,
     walkPhase: 0,
+    walkAmp: 0,
+    landT: 0,
     state: "idle", 
     stateT: 0, 
     attack: null, 
@@ -152,8 +154,10 @@ export function getHurtbox(f) {
 
 export function updateFighter(f, dt, c) {
   f.stateT += dt;
+  f.walkAmp += (((f.moving && f.state === "walk") ? 1 : 0) - (f.walkAmp || 0)) * Math.min(1, dt * 10);
   if (f.blockFlashT > 0) f.blockFlashT -= dt;
   if (f.hitFlashT > 0) f.hitFlashT -= dt;
+  if (f.landT > 0) f.landT -= dt;
   if (f.stunT > 0) f.stunT -= dt;
 
   if (f.kbVx !== 0) {
@@ -243,8 +247,9 @@ export function updateFighter(f, dt, c) {
 
   f.moving = c.move !== 0 && f.grounded;
   if (f.moving) {
-    f.x += c.move * f.def.walkSpeed * dt;
-    f.walkPhase += dt * 11;
+    const dx = c.move * f.def.walkSpeed * dt;
+    f.x += dx;
+    f.walkPhase += dx / 28;
     if (f.state !== "jump") {
       f.state = "walk";
     }
@@ -267,6 +272,11 @@ export function updateFighter(f, dt, c) {
   if (c.jabPressed) startAttack(f, "jab");
   else if (c.kickPressed) startAttack(f, "kick");
 
+  if (!f.moving && (f.walkAmp || 0) < 0.15) {
+    const near = Math.round(f.walkPhase / Math.PI) * Math.PI;
+    f.walkPhase += (near - f.walkPhase) * Math.min(1, dt * 8);
+  }
+
   const half = f.width / 2;
   f.x = Math.max(half + 20, Math.min(CONFIG.width - half - 20, f.x));
 }
@@ -275,6 +285,7 @@ function applyGravity(f, dt) {
   f.vy += CONFIG.gravity * dt;
   f.yOffset += f.vy * dt;
   if (f.yOffset >= 0) {
+    if (!f.grounded && f.vy > 100) f.landT = 0.28;
     f.yOffset = 0;
     f.vy = 0;
     f.grounded = true;
