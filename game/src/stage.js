@@ -69,16 +69,17 @@ const LAYER_NEAR = buildLayer(5, 260, 470, 3);
 // Neon signs mounted on the mid/near buildings (original names only).
 // RAMEN sits at the far left and 24H at the far right so neither sits
 // behind a fighter's name label or a super callout in the middle arena.
-// BAR (top centre, clear of timer/banner) and GYM (far left, clear of
-// fighter names) are the fix-round additions; the neon arrow at the far
-// right points down the alley, clear of crates and P2's name label.
+// BAR (top centre, clear of timer/banner) and GYM (left, clear of the
+// combo plate and fighter names) are the fix-round additions; the neon
+// arrow at the far right points down the alley, clear of crates and
+// P2's name label.
 const SIGNS = [
   { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0 },
   { text: "RAMEN", x: 30, y: 420, size: 26, color: "#ffd23f", phase: 1.3 },
   { text: "24H", x: 1120, y: 250, size: 30, color: "#38e1ff", phase: 2.1 },
   { text: "FIGHT CLUB", x: 1000, y: 300, size: 24, color: "#ff7a3c", phase: 0.7 },
   { text: "BAR", x: 600, y: 150, size: 22, color: "#ff5ea8", phase: 3.9 },
-  { text: "GYM", x: 66, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
+  { text: "GYM", x: 220, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
 ];
 
 // Crowd silhouettes behind the fence (fixed x, bob phase per person).
@@ -962,7 +963,7 @@ export function drawStage(ctx, t, state) {
     { x: 1120, w: 70, color: "#38e1ff" },
     { x: 1000, w: 130, color: "#ff7a3c" },
     { x: 600, w: 60, color: "#ff5ea8" },
-    { x: 66, w: 60, color: "#4dff88" },
+    { x: 220, w: 60, color: "#4dff88" },
   ];
   for (const r of reflections) {
     const g = ctx.createLinearGradient(0, floorY, 0, floorY + 84);
