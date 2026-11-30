@@ -17,6 +17,7 @@ export function createEffects() {
     slowMoScale: 1,
     timeScale: 1, 
     flash: null, 
+    sweep: null,
   };
   fx.spawnImpactBurst = (x, y, power) => spawnImpactBurst(fx, x, y, power);
   fx.spawnSpark = (x, y, color) => spawnSpark(fx, x, y, color);
@@ -28,6 +29,7 @@ export function createEffects() {
   fx.showCallout = (text, color, sub) => showCallout(fx, text, color, sub);
   fx.addAfterimage = (fighter) => addAfterimage(fx, fighter);
   fx.triggerFlash = (color, seconds) => triggerFlash(fx, color, seconds);
+  fx.triggerSweep = (color, seconds) => triggerSweep(fx, color, seconds);
   return fx;
 }
 
@@ -35,9 +37,15 @@ export function triggerFlash(fx, color, seconds) {
   fx.flash = { color, life: seconds, maxLife: seconds };
 }
 
+export function triggerSweep(fx, color, seconds) {
+  fx.sweep = { color, life: seconds, maxLife: seconds };
+}
+
 export function spawnImpactBurst(fx, x, y, power) {
-  fx.bursts.push({ x, y, life: 0.38, maxLife: 0.38, power });
-  fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.24, maxLife: 0.24, color: "#ffe9a8", size: 22, star: true });
+  const bl = fx.shotHold ? 1.4 : 0.38;
+  fx.bursts.push({ x, y, life: bl, maxLife: bl, power });
+  const sl = fx.shotHold ? 0.9 : 0.24;
+  fx.sparks.push({ x, y, vx: 0, vy: 0, life: sl, maxLife: sl, color: "#ffe9a8", size: 22, star: true });
   const count = power >= 2 ? 14 : 9;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
@@ -72,7 +80,8 @@ export function spawnSpark(fx, x, y, color) {
 }
 
 export function spawnParryBurst(fx, x, y) {
-  fx.bursts.push({ x, y, life: 0.34, maxLife: 0.34, power: 1, gold: true });
+  const bl = fx.shotHold ? 1.2 : 0.34;
+  fx.bursts.push({ x, y, life: bl, maxLife: bl, power: 1, gold: true });
   fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.26, maxLife: 0.26, color: "#ffd23f", size: 24, star: true });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.2;
@@ -193,6 +202,10 @@ export function updateEffects(fx, dt) {
     fx.flash.life -= dt;
     if (fx.flash.life <= 0) fx.flash = null;
   }
+  if (fx.sweep) {
+    fx.sweep.life -= dt;
+    if (fx.sweep.life <= 0) fx.sweep = null;
+  }
 }
 
 export function drawAfterimages(ctx, fx, drawGhost) {
@@ -205,6 +218,25 @@ export function drawAfterimages(ctx, fx, drawGhost) {
 }
 
 export function drawEffects(ctx, fx) {
+  if (fx.sweep) {
+    const p = fx.sweep.life / fx.sweep.maxLife;
+    ctx.save();
+    ctx.globalAlpha = p * 0.12;
+    ctx.fillStyle = fx.sweep.color;
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+    ctx.globalAlpha = p * 0.26;
+    const gt = ctx.createLinearGradient(0, 0, 0, 70);
+    gt.addColorStop(0, fx.sweep.color);
+    gt.addColorStop(1, fx.sweep.color + "00");
+    ctx.fillStyle = gt;
+    ctx.fillRect(0, 0, CONFIG.width, 70);
+    const gb = ctx.createLinearGradient(0, CONFIG.height - 70, 0, CONFIG.height);
+    gb.addColorStop(0, fx.sweep.color + "00");
+    gb.addColorStop(1, fx.sweep.color);
+    ctx.fillStyle = gb;
+    ctx.fillRect(0, CONFIG.height - 70, CONFIG.width, 70);
+    ctx.restore();
+  }
   if (fx.flash) {
     const p = fx.flash.life / fx.flash.maxLife;
     ctx.save();
