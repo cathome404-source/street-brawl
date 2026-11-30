@@ -1,11 +1,6 @@
-// ALLEY KINGS — living night-city arena (stage.js).
-// Everything is drawn procedurally on canvas: no image assets, no network.
-// Deterministic: window lights and crowd placement come from a fixed seed,
-// so the stage looks identical every run (only time-driven motion changes).
 
 import { CONFIG } from "./config.js";
 
-// Small deterministic PRNG (mulberry32) — same skyline every run.
 function rng(seed) {
   let a = seed >>> 0;
   return function () {
@@ -19,7 +14,6 @@ function rng(seed) {
 
 const rand = rng(20261129);
 
-// Precomputed building layers: [ {x, w, h, windows: [{x,y,w,h,lit,warm,person}]} ]
 function buildLayer(count, minH, maxH, seedOff) {
   const r = rng(1337 + seedOff);
   const { width, floorY } = CONFIG;
@@ -36,16 +30,15 @@ function buildLayer(count, minH, maxH, seedOff) {
           windows.push({
             x: wx,
             y: wy,
-            w: 8 + Math.floor(r() * 9), // 8..16 px wide — varied panes
-            h: 10 + Math.floor(r() * 12), // 10..21 px tall
-            lit: r() < 0.75, // ~25% of windows stay dark
+            w: 8 + Math.floor(r() * 9), 
+            h: 10 + Math.floor(r() * 12), 
+            lit: r() < 0.75, 
             warm: r() < 0.7,
             person: false,
           });
         }
       }
     }
-    // Mid layer only: one or two lit windows hold a watching silhouette.
     const lit = windows.filter((win) => win.lit);
     if (seedOff === 2 && lit.length > 2 && r() < 0.7) {
       lit[Math.floor(r() * lit.length)].person = true;
@@ -54,9 +47,9 @@ function buildLayer(count, minH, maxH, seedOff) {
     layer.push({
       x, w, h, windows,
       antenna: r() < 0.4,
-      beaconPhase: r() * Math.PI * 2, // far-layer beacon blink offset
-      tank: r() < 0.3, // rooftop water tank silhouette (far/mid only)
-      roof: Math.floor(r() * 3), // near-layer rooftop prop kind: 0 AC, 1 pipe, 2 TV antenna
+      beaconPhase: r() * Math.PI * 2, 
+      tank: r() < 0.3, 
+      roof: Math.floor(r() * 3), 
     });
   }
   return layer;
@@ -66,13 +59,6 @@ const LAYER_FAR = buildLayer(8, 120, 300, 1);
 const LAYER_MID = buildLayer(6, 190, 400, 2);
 const LAYER_NEAR = buildLayer(5, 260, 470, 3);
 
-// Neon signs mounted on the mid/near buildings (original names only).
-// RAMEN sits at the far left and 24H at the far right so neither sits
-// behind a fighter's name label or a super callout in the middle arena.
-// BAR (top centre, clear of timer/banner) and GYM (left, clear of the
-// combo plate and fighter names) are the fix-round additions; the neon
-// arrow at the far right points down the alley, clear of crates and
-// P2's name label.
 const SIGNS = [
   { text: "ALLEY KINGS", x: 150, y: 218, size: 34, color: "#ff2e63", phase: 0.0 },
   { text: "RAMEN", x: 30, y: 420, size: 26, color: "#ffd23f", phase: 1.3 },
@@ -82,9 +68,6 @@ const SIGNS = [
   { text: "GYM", x: 220, y: 300, size: 22, color: "#4dff88", phase: 5.1, erratic: true },
 ];
 
-// Crowd silhouettes behind the fence (fixed x, bob phase per person).
-// type: 0 tall, 1 short, 2 cap, 3 hoodie. arm: raised cheering arm.
-// flash: camera flash that pops at irregular intervals.
 const CROWD = [];
 for (let i = 0; i < 16; i++) {
   CROWD.push({
@@ -100,7 +83,6 @@ for (let i = 0; i < 16; i++) {
   });
 }
 
-// Puddle positions on the wet street.
 const PUDDLES = [
   { x: 210, y: 648, rx: 90, ry: 9 },
   { x: 700, y: 662, rx: 120, ry: 10 },
@@ -108,7 +90,6 @@ const PUDDLES = [
 ];
 
 export function createStageState() {
-  // Two rain layers: far = thin + slow, near = thick + fast.
   const rainFar = [];
   for (let i = 0; i < 70; i++) {
     rainFar.push({
@@ -127,8 +108,6 @@ export function createStageState() {
       speed: 760 + rand() * 300,
     });
   }
-  // Steam from two vents: the manhole (x ~420) and a wall vent (x ~900).
-  // Each puff swirls sideways as it rises (berpilin).
   const steam = [];
   for (let i = 0; i < 7; i++) {
     steam.push({ vent: 420, x: 420 + rand() * 14, y: 616, r: 8 + rand() * 10, life: rand(), seed: rand() * Math.PI * 2 });
@@ -147,7 +126,6 @@ export function createStageState() {
       air: false,
     });
   }
-  // Airborne litter: newspaper sheets fluttering above the street.
   for (let i = 0; i < 3; i++) {
     papers.push({
       x: rand() * CONFIG.width,
@@ -166,22 +144,19 @@ export function createStageState() {
     rainNear,
     steam,
     papers,
-    excitement: 0.15, // crowd energy 0..1; KO/super push it up (session 5)
-    cheerT: 0, // seconds left of the crowd's big cheer jump (KO / super)
-    carTimer: 14, // seconds until the next passing car
+    excitement: 0.15, 
+    cheerT: 0, 
+    carTimer: 14, 
     carX: -260,
     carActive: false,
-    carWash: 0, // 0..1 headlight brightness overlay
-    // Destructible crates at the arena edges (session 5): a hitbox overlap
-    // smashes a crate into wooden debris + drops a pickup.
+    carWash: 0, 
     crates: makeCrates(),
-    crateDebris: [], // {x,y,vx,vy,life,rot,spin,size}
-    pickups: [], // {x,y,kind:"health"|"meter",life}
-    pickupNext: 0, // alternates health / meter so drops stay fair
+    crateDebris: [], 
+    pickups: [], 
+    pickupNext: 0, 
   };
 }
 
-// Fresh crate set: two stacked at the right edge, one small at the left.
 function makeCrates() {
   return [
     { x: 1188, y: 620, s: 52, alive: true },
@@ -190,7 +165,6 @@ function makeCrates() {
   ];
 }
 
-// Restore all crates + clear debris/pickups (fresh match / rematch).
 export function resetCrates(state) {
   state.crates = makeCrates();
   state.crateDebris = [];
@@ -198,16 +172,11 @@ export function resetCrates(state) {
   state.pickupNext = 0;
 }
 
-// Crowd erupts: full excitement + a big synchronised jump (KO / super).
-// main.js calls this on KO and on super; meter.js sets excitement directly.
 export function crowdCheer(state) {
   state.excitement = 1;
   state.cheerT = 1.2;
 }
 
-// An attack hitbox overlapping a live crate smashes it: wooden debris flies
-// and a pickup drops (health +10 / meter +50%, alternating). Returns the
-// smashed crate, or null. `box` = {x,y,w,h} in world coords.
 export function checkCrateHit(state, box) {
   if (!box) return null;
   for (const c of state.crates) {
@@ -218,7 +187,6 @@ export function checkCrateHit(state, box) {
       box.y < cb.y + cb.h && box.y + box.h > cb.y;
     if (!overlap) continue;
     c.alive = false;
-    // Wooden debris chunks
     for (let i = 0; i < 10; i++) {
       state.crateDebris.push({
         x: c.x + c.s / 2 + (Math.random() - 0.5) * 30,
@@ -231,9 +199,6 @@ export function checkCrateHit(state, box) {
         size: 8 + Math.random() * 12,
       });
     }
-    // Pickup drops at the crate's base, alternating kind. It pops out of
-    // the crate for 0.4 s first (visible, not yet collectible) so a fighter
-    // standing on the drop point does not swallow it unseen.
     const kind = state.pickupNext % 2 === 0 ? "health" : "meter";
     state.pickupNext += 1;
     state.pickups.push({
@@ -248,9 +213,6 @@ export function checkCrateHit(state, box) {
   return null;
 }
 
-// A fighter walking over a pickup collects it (health +10, capped at max
-// HP, or meter +50%). Expired pickups (8 s) vanish. Returns the collected
-// pickup { fighter, kind } or null.
 export function updatePickups(state, p1, p2, dt) {
   for (let i = state.pickups.length - 1; i >= 0; i--) {
     const pk = state.pickups[i];
@@ -259,7 +221,6 @@ export function updatePickups(state, p1, p2, dt) {
       state.pickups.splice(i, 1);
       continue;
     }
-    // Pop-out window: the pickup is still bouncing out of the crate.
     if (pk.delay > 0) {
       pk.delay -= dt || 1 / 60;
       continue;
@@ -282,8 +243,6 @@ export function updatePickups(state, p1, p2, dt) {
 export function updateStage(state, dt) {
   state.t += dt;
 
-  // Rain falls diagonally (wind), wraps to the top. Near layer is
-  // thicker and faster; far layer is thin and slow (depth).
   for (const layer of [state.rainFar, state.rainNear]) {
     for (const drop of layer) {
       drop.y += drop.speed * dt;
@@ -296,8 +255,6 @@ export function updateStage(state, dt) {
     }
   }
 
-  // Steam puffs rise from the two vents, swirling sideways as they
-  // climb, growing and fading out, then restart at their vent.
   for (const puff of state.steam) {
     puff.life += dt * 0.35;
     puff.y -= 26 * dt;
@@ -311,8 +268,6 @@ export function updateStage(state, dt) {
     }
   }
 
-  // Litter paper drifts along the street; airborne sheets flutter
-  // above it, bobbing on the wind.
   for (const p of state.papers) {
     p.x += p.vx * dt;
     p.rot += p.spin * dt;
@@ -323,11 +278,9 @@ export function updateStage(state, dt) {
     }
   }
 
-  // Crowd excitement settles back to idle murmur.
   state.excitement += (0.15 - state.excitement) * dt * 0.5;
   if (state.cheerT > 0) state.cheerT -= dt;
 
-  // Crate debris flies, spins, falls to the street and fades.
   for (let i = state.crateDebris.length - 1; i >= 0; i--) {
     const d = state.crateDebris[i];
     d.life -= dt;
@@ -343,7 +296,6 @@ export function updateStage(state, dt) {
     if (d.life <= 0) state.crateDebris.splice(i, 1);
   }
 
-  // Passing car every ~20 s: crosses the street, headlights sweep the arena.
   if (!state.carActive) {
     state.carTimer -= dt;
     if (state.carTimer <= 0) {
@@ -363,14 +315,12 @@ export function updateStage(state, dt) {
   }
 }
 
-// ---- drawing helpers -------------------------------------------------------
 
 function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
   const { floorY } = CONFIG;
   for (const b of layer) {
     ctx.fillStyle = color;
     ctx.fillRect(b.x, floorY - b.h, b.w, b.h);
-    // Rooftop water tank silhouette (far/mid layers).
     if (b.tank) {
       ctx.fillStyle = color;
       ctx.fillRect(b.x + b.w * 0.2, floorY - b.h - 14, 20, 14);
@@ -381,7 +331,6 @@ function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
       ctx.globalAlpha = windowAlpha;
       ctx.fillStyle = w.warm ? "#ffd76a" : "#9fd8ff";
       ctx.fillRect(w.x, w.y, w.w, w.h);
-      // A watcher silhouetted in a lit window (mid layer).
       if (w.person) {
         ctx.fillStyle = "#1a1426";
         ctx.beginPath();
@@ -394,7 +343,6 @@ function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
     if (b.antenna) {
       ctx.fillStyle = color;
       ctx.fillRect(b.x + b.w / 2 - 2, floorY - b.h - 24, 4, 24);
-      // Far-layer beacons blink red; mid/near stay steady.
       const on = blink ? Math.sin(t * 2 + b.beaconPhase) > 0.1 : true;
       ctx.globalAlpha = on ? 1 : 0.15;
       ctx.fillStyle = "#ff4d4d";
@@ -409,14 +357,11 @@ function drawBuildingLayer(ctx, layer, color, windowAlpha, t, blink) {
   }
 }
 
-// Rooftop props on the near buildings: AC outdoor units, vent pipes,
-// TV antennas — plus sagging power cables strung between rooftops.
 function drawNearRoofs(ctx) {
   const { floorY } = CONFIG;
   for (const b of LAYER_NEAR) {
     const top = floorY - b.h;
     if (b.roof === 0) {
-      // AC outdoor unit: box + fan circle + cross slats
       ctx.fillStyle = "#141a30";
       ctx.fillRect(b.x + 14, top - 16, 34, 16);
       ctx.strokeStyle = "#2a3352";
@@ -430,12 +375,10 @@ function drawNearRoofs(ctx) {
       ctx.lineTo(b.x + 31, top - 3);
       ctx.stroke();
     } else if (b.roof === 1) {
-      // Vent pipe + cap
       ctx.fillStyle = "#141a30";
       ctx.fillRect(b.x + b.w - 26, top - 26, 10, 26);
       ctx.fillRect(b.x + b.w - 30, top - 30, 18, 5);
     } else {
-      // TV antenna: mast + three crossed elements, shrinking upward
       ctx.strokeStyle = "#1c2340";
       ctx.lineWidth = 2;
       const ax = b.x + b.w / 2;
@@ -454,7 +397,6 @@ function drawNearRoofs(ctx) {
       }
     }
   }
-  // Sagging power cables between adjacent near rooftops.
   ctx.strokeStyle = "rgba(10,10,18,0.9)";
   ctx.lineWidth = 2;
   for (let i = 0; i < LAYER_NEAR.length - 1; i++) {
@@ -471,8 +413,6 @@ function drawNearRoofs(ctx) {
   }
 }
 
-// Torn poster on a near-building wall: faded paper, jagged torn bottom,
-// dark "text" bars. Original content only.
 function drawTornPoster(ctx, x, y, w, h, color) {
   ctx.save();
   ctx.fillStyle = color;
@@ -491,7 +431,6 @@ function drawTornPoster(ctx, x, y, w, h, color) {
   ctx.fillRect(x + 7, y + 22, w - 20, 5);
   ctx.fillRect(x + 7, y + 32, w - 26, 5);
   ctx.fillRect(x + 7, y + 42, w - 18, 5);
-  // A curling corner, peeling off the wall.
   ctx.fillStyle = "rgba(230,225,210,0.9)";
   ctx.beginPath();
   ctx.moveTo(x + w, y);
@@ -502,8 +441,6 @@ function drawTornPoster(ctx, x, y, w, h, color) {
   ctx.restore();
 }
 
-// Neon sign with a soft flicker (never fully off, just breathing + rare dip).
-// An erratic sign (GYM) drops out at irregular intervals.
 function drawNeonSign(ctx, sign, t) {
   const flicker = 0.78 + 0.22 * Math.sin(t * 2.4 + sign.phase);
   const dip = Math.sin(t * 7 + sign.phase * 9) > 0.96 ? 0.45 : 1;
@@ -529,7 +466,6 @@ function drawNeonSign(ctx, sign, t) {
   ctx.restore();
 }
 
-// Neon arrow pointing down the alley (far right, clear of crates + names).
 function drawNeonArrow(ctx, t) {
   const x = 1150;
   const y = 424;
@@ -557,8 +493,7 @@ function drawNeonArrow(ctx, t) {
 
 function drawCrowd(ctx, state) {
   const { floorY } = CONFIG;
-  const baseY = floorY - 74; // crowd stands behind the fence, feet hidden
-  // Fence posts + rails
+  const baseY = floorY - 74; 
   ctx.fillStyle = "#0a0a10";
   for (let x = 20; x < CONFIG.width; x += 90) ctx.fillRect(x, baseY - 8, 5, 84);
   ctx.fillStyle = "#1c1c28";
@@ -566,16 +501,12 @@ function drawCrowd(ctx, state) {
   ctx.fillRect(0, baseY + 34, CONFIG.width, 5);
 
   for (const person of CROWD) {
-    // Cheer jump: high and synchronised during crowdCheer (KO / super),
-    // taller for the excitable ones; small bob otherwise.
     const cheer = state.cheerT > 0 ? 30 + person.jumpVar * 16 : 3 * state.excitement;
     const jump = Math.abs(Math.sin(state.t * 3 + person.phase)) * cheer;
     const bob = Math.sin(state.t * 1.6 + person.phase) * 2;
     const y = baseY - jump - bob;
-    // Type changes the silhouette: tall (+14), short (-12), cap, hoodie.
     const h = person.type === 0 ? person.h + 14 : person.type === 1 ? person.h - 12 : person.h;
     const halfW = person.type === 3 ? 19 : person.type === 1 ? 14 : 17;
-    // Shoulders + head silhouette
     ctx.fillStyle = "#08080f";
     ctx.beginPath();
     ctx.ellipse(person.x, y + h - 12, halfW, 14, 0, Math.PI, 0);
@@ -584,20 +515,17 @@ function drawCrowd(ctx, state) {
     ctx.arc(person.x, y + h - 30, 10, 0, Math.PI * 2);
     ctx.fill();
     if (person.type === 2) {
-      // Cap: brim sticking out over the forehead
       ctx.fillRect(person.x - 11, y + h - 40, 24, 4);
       ctx.beginPath();
       ctx.arc(person.x, y + h - 34, 10, Math.PI, 0);
       ctx.fill();
     } else if (person.type === 3) {
-      // Hoodie: pointed hood over the head
       ctx.beginPath();
       ctx.moveTo(person.x - 11, y + h - 26);
       ctx.quadraticCurveTo(person.x, y + h - 46, person.x + 11, y + h - 26);
       ctx.closePath();
       ctx.fill();
     }
-    // Raised cheering arm (some of the crowd, higher during a cheer).
     if (person.arm) {
       const lift = state.cheerT > 0 ? 14 : 6;
       ctx.strokeStyle = "#08080f";
@@ -612,13 +540,11 @@ function drawCrowd(ctx, state) {
       ctx.arc(person.x + 22, y + h - 46 - lift, 4, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Faint rim light from the neon
     ctx.strokeStyle = "rgba(255,46,99,0.5)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(person.x, y + h - 30, 10, Math.PI * 1.15, Math.PI * 1.7);
     ctx.stroke();
-    // Raised phone = tiny glowing screen
     if (person.phone) {
       const px = person.x + 16;
       const py = y + h - 52 + Math.sin(state.t * 2 + person.phoneArm) * 3;
@@ -627,7 +553,6 @@ function drawCrowd(ctx, state) {
       ctx.shadowBlur = 8;
       ctx.fillRect(px - 3, py - 5, 7, 10);
       ctx.shadowBlur = 0;
-      // Camera flash: a brief white starburst at irregular intervals.
       if (person.flash) {
         const cycle = (state.t * 0.5 + person.phase) % 4;
         if (cycle < 0.15) {
@@ -656,10 +581,8 @@ function drawCrowd(ctx, state) {
   }
 }
 
-// Street props: dented trash can (left) + fire hydrant (right).
 function drawStreetProps(ctx) {
   const { floorY } = CONFIG;
-  // Trash can: dented metal cylinder with a loose lid.
   const tx = 292;
   ctx.fillStyle = "#2a2f3a";
   ctx.fillRect(tx, floorY - 46, 34, 46);
@@ -679,7 +602,6 @@ function drawStreetProps(ctx) {
   ctx.fill();
   ctx.fillStyle = "#2a2f3a";
   ctx.fillRect(tx + 30, floorY - 52, 10, 4);
-  // Fire hydrant: red body, dome top, side caps.
   const hx = 1010;
   ctx.fillStyle = "#a02020";
   ctx.fillRect(hx, floorY - 44, 22, 44);
@@ -699,7 +621,6 @@ function drawParkedCar(ctx) {
   const x = 70;
   const y = 556;
   ctx.save();
-  // Body
   ctx.fillStyle = "#3d1520";
   ctx.beginPath();
   ctx.moveTo(x, y + 52);
@@ -710,7 +631,6 @@ function drawParkedCar(ctx) {
   ctx.lineTo(x + 208, y + 52);
   ctx.closePath();
   ctx.fill();
-  // Cabin + windows
   ctx.fillStyle = "#571b28";
   ctx.beginPath();
   ctx.moveTo(x + 52, y + 12);
@@ -722,7 +642,6 @@ function drawParkedCar(ctx) {
   ctx.fillStyle = "rgba(159,216,255,0.55)";
   ctx.fillRect(x + 78, y - 18, 28, 24);
   ctx.fillRect(x + 114, y - 18, 28, 24);
-  // Wheels
   ctx.fillStyle = "#0a0a0a";
   ctx.beginPath();
   ctx.arc(x + 48, y + 52, 15, 0, Math.PI * 2);
@@ -733,7 +652,6 @@ function drawParkedCar(ctx) {
   ctx.arc(x + 48, y + 52, 6, 0, Math.PI * 2);
   ctx.arc(x + 162, y + 52, 6, 0, Math.PI * 2);
   ctx.fill();
-  // Dim parking light
   ctx.fillStyle = "#ffb02e";
   ctx.shadowColor = "#ffb02e";
   ctx.shadowBlur = 10;
@@ -743,7 +661,6 @@ function drawParkedCar(ctx) {
 }
 
 function drawCrates(ctx, state) {
-  // Live crates only — smashed ones are gone (their debris is drawn below).
   for (const c of state.crates) {
     if (!c.alive) continue;
     ctx.fillStyle = "#7a5230";
@@ -762,7 +679,6 @@ function drawCrates(ctx, state) {
   }
 }
 
-// Wooden debris chunks from smashed crates (spinning, fading).
 function drawCrateDebris(ctx, state) {
   for (const d of state.crateDebris) {
     ctx.save();
@@ -778,18 +694,14 @@ function drawCrateDebris(ctx, state) {
   }
 }
 
-// Pickups: green cross (health +10) or cyan star (meter +50%), bobbing and
-// blinking when about to expire so the player notices them.
 function drawPickups(ctx, state) {
   for (const pk of state.pickups) {
     const bob = Math.sin(state.t * 4) * 4;
     const blink = pk.life < 2 ? (Math.sin(state.t * 14) > 0 ? 1 : 0.25) : 1;
-    // While popping out of the crate, the pickup rides up above the debris.
     const pop = pk.delay > 0 ? pk.delay * 130 : 0;
     const y = pk.y + bob - pop;
     ctx.save();
     ctx.globalAlpha = blink;
-    // Glow ring
     ctx.strokeStyle = pk.kind === "health" ? "#7dff5e" : "#38e1ff";
     ctx.lineWidth = 2;
     ctx.shadowColor = pk.kind === "health" ? "#7dff5e" : "#38e1ff";
@@ -803,12 +715,10 @@ function drawPickups(ctx, state) {
     ctx.fill();
     ctx.shadowBlur = 0;
     if (pk.kind === "health") {
-      // Green cross
       ctx.fillStyle = "#7dff5e";
       ctx.fillRect(pk.x - 4, y - 12, 8, 24);
       ctx.fillRect(pk.x - 12, y - 4, 24, 8);
     } else {
-      // Cyan star
       ctx.fillStyle = "#38e1ff";
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
@@ -830,7 +740,6 @@ function drawPassingCar(ctx, state) {
   if (!state.carActive) return;
   const x = state.carX;
   const y = 540;
-  // Headlight beams sweeping ahead of the car
   const beam = ctx.createLinearGradient(x + 190, y + 30, x + 420, y + 60);
   beam.addColorStop(0, "rgba(255,240,180,0.35)");
   beam.addColorStop(1, "rgba(255,240,180,0)");
@@ -842,7 +751,6 @@ function drawPassingCar(ctx, state) {
   ctx.lineTo(x + 185, y + 44);
   ctx.closePath();
   ctx.fill();
-  // Body
   ctx.fillStyle = "#1d2f45";
   ctx.beginPath();
   ctx.moveTo(x, y + 54);
@@ -864,13 +772,11 @@ function drawPassingCar(ctx, state) {
   ctx.fillStyle = "rgba(200,230,255,0.7)";
   ctx.fillRect(x + 82, y - 16, 26, 24);
   ctx.fillRect(x + 116, y - 16, 26, 24);
-  // Wheels
   ctx.fillStyle = "#0a0a0a";
   ctx.beginPath();
   ctx.arc(x + 50, y + 54, 15, 0, Math.PI * 2);
   ctx.arc(x + 160, y + 54, 15, 0, Math.PI * 2);
   ctx.fill();
-  // Headlights
   ctx.fillStyle = "#fff6c8";
   ctx.shadowColor = "#fff2a8";
   ctx.shadowBlur = 22;
@@ -878,17 +784,14 @@ function drawPassingCar(ctx, state) {
   ctx.arc(x + 204, y + 34, 7, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
-  // Taillight
   ctx.fillStyle = "#ff2e2e";
   ctx.fillRect(x + 2, y + 32, 5, 8);
 }
 
-// ---- main stage draw -------------------------------------------------------
 
 export function drawStage(ctx, t, state) {
   const { width, height, floorY } = CONFIG;
 
-  // Night sky
   const sky = ctx.createLinearGradient(0, 0, 0, floorY);
   sky.addColorStop(0, "#05050f");
   sky.addColorStop(0.55, "#121830");
@@ -896,7 +799,6 @@ export function drawStage(ctx, t, state) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, floorY);
 
-  // Stars
   ctx.fillStyle = "#ffffff";
   for (let i = 0; i < 60; i++) {
     const x = (i * 211) % width;
@@ -906,7 +808,6 @@ export function drawStage(ctx, t, state) {
   }
   ctx.globalAlpha = 1;
 
-  // Moon with halo
   ctx.fillStyle = "rgba(245,238,218,0.12)";
   ctx.beginPath();
   ctx.arc(1080, 104, 68, 0, Math.PI * 2);
@@ -921,7 +822,6 @@ export function drawStage(ctx, t, state) {
   ctx.arc(1094, 118, 6, 0, Math.PI * 2);
   ctx.fill();
 
-  // Thin drifting clouds
   ctx.fillStyle = "rgba(180,190,220,0.10)";
   for (let i = 0; i < 4; i++) {
     const cx = ((i * 340 + t * (6 + i * 2)) % (width + 320)) - 160;
@@ -932,31 +832,24 @@ export function drawStage(ctx, t, state) {
     ctx.fill();
   }
 
-  // Building layers: far (blinking beacons), mid, near (rooftop props).
   drawBuildingLayer(ctx, LAYER_FAR, "#1a1f38", 0.8, t, true);
   drawBuildingLayer(ctx, LAYER_MID, "#10142a", 0.9, t, false);
   drawBuildingLayer(ctx, LAYER_NEAR, "#0b0e22", 1.0, t, false);
   drawNearRoofs(ctx);
-  // Neon signs sit on the NEAR buildings (drawn last so they stay visible).
   for (const sign of SIGNS) drawNeonSign(ctx, sign, t);
   drawNeonArrow(ctx, t);
 
-  // Torn posters on the near-building walls (above the crowd's heads).
   drawTornPoster(ctx, 96, 470, 54, 72, "#8a7a5a");
   drawTornPoster(ctx, 1080, 458, 48, 64, "#5a6a8a");
 
-  // Crowd behind the fence
   drawCrowd(ctx, state);
 
-  // Wet street
   const street = ctx.createLinearGradient(0, floorY, 0, height);
   street.addColorStop(0, "#2a2531");
   street.addColorStop(1, "#0d0c12");
   ctx.fillStyle = street;
   ctx.fillRect(0, floorY, width, height - floorY);
 
-  // Neon reflections smeared on the wet asphalt (now including the
-  // new BAR + GYM signs).
   const reflections = [
     { x: 150, w: 150, color: "#ff2e63" },
     { x: 30, w: 90, color: "#ffd23f" },
@@ -973,8 +866,6 @@ export function drawStage(ctx, t, state) {
     ctx.fillRect(r.x, floorY, r.w, 84);
   }
 
-  // Puddles catching the neon: bright elongated streaks inside each
-  // puddle + expanding rain-splash rings on the surface.
   const puddleNeon = ["#ff2e63", "#38e1ff", "#ffd23f"];
   for (let pi = 0; pi < PUDDLES.length; pi++) {
     const p = PUDDLES[pi];
@@ -985,7 +876,6 @@ export function drawStage(ctx, t, state) {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Neon streak: a tall thin smear of the nearest sign's colour.
     ctx.save();
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = puddleNeon[pi % puddleNeon.length];
@@ -993,7 +883,6 @@ export function drawStage(ctx, t, state) {
     ctx.globalAlpha = 0.85;
     ctx.fillRect(p.x - 1, p.y - p.ry + 3, 2, (p.ry - 3) * 2);
     ctx.restore();
-    // Rain splash rings, cycling deterministically with time.
     for (let s = 0; s < 2; s++) {
       const phase = (t * 0.7 + pi * 0.37 + s * 0.53) % 1;
       const sx = p.x + Math.sin(pi * 13 + s * 7) * p.rx * 0.55;
@@ -1009,7 +898,6 @@ export function drawStage(ctx, t, state) {
     }
   }
 
-  // Road centre line
   ctx.strokeStyle = "#c9a227";
   ctx.lineWidth = 4;
   ctx.setLineDash([40, 36]);
@@ -1026,8 +914,6 @@ export function drawStage(ctx, t, state) {
   drawPickups(ctx, state);
   drawPassingCar(ctx, state);
 
-  // Steam rising from the manhole + wall vent — thicker now, two
-  // columns of swirling puffs.
   for (const puff of state.steam) {
     ctx.fillStyle = `rgba(200,205,220,${0.16 * (1 - puff.life)})`;
     ctx.beginPath();
@@ -1037,7 +923,6 @@ export function drawStage(ctx, t, state) {
     ctx.fill();
   }
 
-  // Drifting litter paper (ground + airborne fluttering sheets)
   ctx.fillStyle = "rgba(220,220,210,0.7)";
   for (const p of state.papers) {
     ctx.save();
@@ -1047,7 +932,6 @@ export function drawStage(ctx, t, state) {
     ctx.restore();
   }
 
-  // Rain in two layers: far = thin, slow, faint; near = thick, fast, bright.
   ctx.strokeStyle = "rgba(180,200,255,0.20)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -1066,7 +950,6 @@ export function drawStage(ctx, t, state) {
   ctx.stroke();
 }
 
-// Headlight wash drawn AFTER the fighters, so the passing car lights them too.
 export function drawStageLight(ctx, state) {
   if (state.carWash <= 0) return;
   const g = ctx.createRadialGradient(

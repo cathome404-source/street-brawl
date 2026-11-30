@@ -1,6 +1,3 @@
-// ALLEY KINGS — make.fun entrypoint (Node 22, standard library only).
-// Copies game/ and screenshots/ into the output directory and writes
-// dossier.json via the vendored make.fun library.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDossier } from "./vendor/makefun-game.ts";

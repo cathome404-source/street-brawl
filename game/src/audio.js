@@ -1,10 +1,3 @@
-// ALLEY KINGS — synthesised sound effects (audio.js).
-// WebAudio only, zero audio files, zero network. Every sound is built from
-// oscillators + a shared noise buffer. The AudioContext is created and
-// resumed ONLY after the first user interaction (Enter / click / keydown),
-// so the browser never blocks it — every play* function is a safe no-op
-// until then, and a safe no-op forever when AudioContext does not exist
-// (headless Node harness, old browsers).
 
 let ctx = null;
 let noiseBuf = null;
@@ -13,14 +6,11 @@ function hasAudio() {
   return typeof window !== "undefined" && !!window.AudioContext;
 }
 
-// Create (or resume) the context. Call from a user gesture. Returns true
-// when sound is actually available.
 export function initAudio() {
   if (!hasAudio()) return false;
   try {
     if (!ctx) {
       ctx = new window.AudioContext();
-      // 1 s of white noise, reused by every percussive sound.
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -36,7 +26,6 @@ export function isAudioReady() {
   return !!ctx && ctx.state === "running";
 }
 
-// --- synth helpers -------------------------------------------------------
 
 function tone({ freq, endFreq, dur, type = "sine", gain = 0.3, delay = 0 }) {
   if (!ctx) return;
@@ -76,9 +65,7 @@ function noise({ dur, gain = 0.3, filterFreq = 1200, type = "lowpass", delay = 0
   src.stop(t0 + dur + 0.02);
 }
 
-// --- public sounds (all no-ops until initAudio() succeeds) ---------------
 
-// Jab: short noise burst + low thump.
 export function playPunch() {
   if (!ctx) return false;
   noise({ dur: 0.09, gain: 0.35, filterFreq: 1800, type: "bandpass" });
@@ -86,7 +73,6 @@ export function playPunch() {
   return true;
 }
 
-// Kick: heavier and longer than a punch — deeper thump + crunch.
 export function playKick() {
   if (!ctx) return false;
   noise({ dur: 0.14, gain: 0.4, filterFreq: 900, type: "lowpass" });
@@ -95,7 +81,6 @@ export function playKick() {
   return true;
 }
 
-// Block: sharp metallic click (high square blip + short ring).
 export function playBlock() {
   if (!ctx) return false;
   tone({ freq: 1250, dur: 0.06, type: "square", gain: 0.14 });
@@ -104,7 +89,6 @@ export function playBlock() {
   return true;
 }
 
-// Parry: bright high ring that hangs a moment (the "ding" of a deflect).
 export function playParry() {
   if (!ctx) return false;
   tone({ freq: 1800, endFreq: 2600, dur: 0.35, type: "sine", gain: 0.28 });
@@ -113,7 +97,6 @@ export function playParry() {
   return true;
 }
 
-// KO bell: a real bell — fundamental + harmonics, long decay.
 export function playKo() {
   if (!ctx) return false;
   tone({ freq: 880, dur: 1.1, type: "sine", gain: 0.35 });
@@ -122,7 +105,6 @@ export function playKo() {
   return true;
 }
 
-// Round bell: one short bell strike (round start / round end).
 export function playBell() {
   if (!ctx) return false;
   tone({ freq: 1046, dur: 0.5, type: "sine", gain: 0.3 });
@@ -130,7 +112,6 @@ export function playBell() {
   return true;
 }
 
-// Super: rising sweep + deep boom.
 export function playSuper() {
   if (!ctx) return false;
   tone({ freq: 180, endFreq: 1400, dur: 0.45, type: "sawtooth", gain: 0.2 });
@@ -140,7 +121,6 @@ export function playSuper() {
   return true;
 }
 
-// Crowd cheer: filtered noise swelling up, like a crowd roaring.
 export function playCheer() {
   if (!ctx) return false;
   noise({ dur: 1.4, gain: 0.22, filterFreq: 800, sweepTo: 2400, type: "bandpass" });
@@ -148,7 +128,6 @@ export function playCheer() {
   return true;
 }
 
-// Pickup: bright two-note blip.
 export function playPickup() {
   if (!ctx) return false;
   tone({ freq: 660, dur: 0.09, type: "sine", gain: 0.22 });
