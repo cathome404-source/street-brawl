@@ -10,8 +10,13 @@
 //                   damage number + impact burst in frame, crate smashed
 //                   + pickup visible, passing car mid-arena
 //   ?shot=super  — RUST's WRECKING BALL at full meter: flash + aura + callout
-//   ?shot=ko     — match decided 2-0 by a real KO: results screen, grade,
-//                  stats table, REMATCH / CHANGE FIGHTER
+//   ?shot=ko     — the KO MOMENT (fix round): a real back-and-forth
+//                   brawl in round 2 (P1 one round up) — P2 counter + clean
+//                   hits + block + parry + super, P1 block + parry +
+//                   counter + super, finishing kick KO -> 2-0. The deciding
+//                   round's roundEnd hold is 4.5 s (rounds.js), so the
+//                   "K.O.!" banner + result strip + fallen loser + cheering
+//                   crowd photograph; the results screen follows after.
 
 export function getShotParam() {
   return new URLSearchParams(location.search).get("shot");
@@ -48,7 +53,10 @@ export function shotConfig(name) {
     case "super":
       return { state: "fight", selectPreset: null, holdVersus: false, demo: "shot-super", roundsPreset: null };
     case "ko":
-      // P1 already one round up, so one real KO in round 2 ends the match.
+      // P1 already one round up, so one real KO in round 2 ends the match
+      // 2-0. The demo (main.js "shot-ko") is a back-and-forth brawl that
+      // fills BOTH stats columns; the deciding round's roundEnd hold is
+      // 4.5 s so the "K.O.!" banner + result strip stay up for the photo.
       return {
         state: "fight",
         selectPreset: null,

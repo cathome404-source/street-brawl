@@ -1,8 +1,9 @@
 // ALLEY KINGS — impact effects (effects.js).
-// Everything that makes a hit FEEL and LOOK like a hit: radial impact
-// bursts (SF6-style), hit sparks, dust, screen shake, hitstop, slow-mo,
-// big callout text ("COUNTER!" / "PARRY!" / "K.O.!"), movement afterimages
-// and the super-aura glow placeholder (meter/super land in session 5).
+// Everything that makes a hit FEEL and LOOK like a hit: two-layer radial
+// impact bursts (white-hot core + orange ring, SF6-style), 6-point hit
+// sparks, two-size dust, screen shake, hitstop, slow-mo, big callout text
+// ("COUNTER!" / "PARRY!" gold / "K.O.!"), long movement afterimages, the
+// layered super aura, and the KO result strip drawn under the final banner.
 // The game loop owns one `fx` state object created by createEffects().
 
 import { CONFIG } from "./config.js";
@@ -11,7 +12,7 @@ export function createEffects() {
   const fx = {
     bursts: [], // {x,y,life,maxLife,power}
     sparks: [], // {x,y,vx,vy,life,maxLife,color,size}
-    dust: [], // {x,y,vx,vy,life,maxLife,r}
+    dust: [], // {x,y,vx,vy,life,maxLife,r,big}
     callouts: [], // {text,sub,color,life,maxLife}
     afterimages: [], // {x,yOffset,facing,name,life}
     shakeT: 0, // seconds of shake left
@@ -28,6 +29,7 @@ export function createEffects() {
   // instead of importing every function.
   fx.spawnImpactBurst = (x, y, power) => spawnImpactBurst(fx, x, y, power);
   fx.spawnSpark = (x, y, color) => spawnSpark(fx, x, y, color);
+  fx.spawnParryBurst = (x, y) => spawnParryBurst(fx, x, y);
   fx.spawnDust = (x, y, count) => spawnDust(fx, x, y, count);
   fx.addShake = (amp, dur) => addShake(fx, amp, dur);
   fx.triggerHitstop = (frames) => triggerHitstop(fx, frames);
@@ -43,56 +45,87 @@ export function triggerFlash(fx, color, seconds) {
   fx.flash = { color, life: seconds, maxLife: seconds };
 }
 
-// Radial impact burst at the contact point: expanding rings + radiating
-// spark lines, orange/yellow like an SF6 hit. `power` 1 = light, 2 = heavy.
+// Radial impact burst at the contact point, TWO layers so it reads in a
+// still frame: a white-hot core disc that blooms, then an orange ring and
+// a thin yellow outer ring expanding past it, plus radiating spark lines
+// and a 6-point star at the centre. `power` 1 = light, 2 = heavy.
 export function spawnImpactBurst(fx, x, y, power) {
-  fx.bursts.push({ x, y, life: 0.28, maxLife: 0.28, power });
+  fx.bursts.push({ x, y, life: 0.38, maxLife: 0.38, power });
+  // Centre star flash (drawn by the spark renderer).
+  fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.24, maxLife: 0.24, color: "#ffe9a8", size: 22, star: true });
   // Radiating spark lines.
-  const count = power >= 2 ? 12 : 7;
+  const count = power >= 2 ? 14 : 9;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-    const speed = 260 + Math.random() * 320;
+    const speed = 280 + Math.random() * 340;
     fx.sparks.push({
       x, y,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
-      life: 0.22 + Math.random() * 0.1,
-      maxLife: 0.3,
+      life: 0.24 + Math.random() * 0.1,
+      maxLife: 0.32,
       color: i % 3 === 0 ? "#ffd23f" : i % 3 === 1 ? "#ff7a3c" : "#ffffff",
       size: 3 + Math.random() * 3,
     });
   }
 }
 
-// Star-shaped hit spark (4-point star + glow dot).
+// Star-shaped hit spark: a 6-POINT star + glow dot, brighter and bigger
+// than the old 4-point one, plus a spray of line sparks.
 export function spawnSpark(fx, x, y, color) {
-  fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.18, maxLife: 0.18, color, size: 16, star: true });
-  for (let i = 0; i < 5; i++) {
+  fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.22, maxLife: 0.22, color, size: 20, star: true });
+  for (let i = 0; i < 7; i++) {
     const a = Math.random() * Math.PI * 2;
-    const speed = 120 + Math.random() * 180;
+    const speed = 130 + Math.random() * 200;
     fx.sparks.push({
       x, y,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
-      life: 0.2,
-      maxLife: 0.2,
+      life: 0.22,
+      maxLife: 0.22,
       color,
       size: 2 + Math.random() * 2,
     });
   }
 }
 
-// Dust puffs on the floor (landing / getting hit / KO fall).
+// Gold parry burst: a parry reads GOLD (block stays blue) — a gold core +
+// gold ring + gold star, fired by main.js when combat reports a parry
+// (combat.js itself still fires the blue guard spark underneath, so the
+// two layers read as one gold-over-blue parry flash).
+export function spawnParryBurst(fx, x, y) {
+  fx.bursts.push({ x, y, life: 0.34, maxLife: 0.34, power: 1, gold: true });
+  fx.sparks.push({ x, y, vx: 0, vy: 0, life: 0.26, maxLife: 0.26, color: "#ffd23f", size: 24, star: true });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const speed = 220 + Math.random() * 160;
+    fx.sparks.push({
+      x, y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      life: 0.22,
+      maxLife: 0.24,
+      color: i % 2 === 0 ? "#ffd23f" : "#fff3bf",
+      size: 3,
+    });
+  }
+}
+
+// Dust puffs on the floor (landing / getting hit / KO fall), TWO sizes:
+// small tight puffs + big soft billows, so a KO landing reads as a cloud
+// rather than a few dots.
 export function spawnDust(fx, x, y, count) {
   for (let i = 0; i < count; i++) {
+    const big = Math.random() < 0.4;
     fx.dust.push({
-      x: x + (Math.random() - 0.5) * 70,
+      x: x + (Math.random() - 0.5) * 80,
       y: y - 4 - Math.random() * 8,
-      vx: (Math.random() - 0.5) * 90,
-      vy: -20 - Math.random() * 50,
-      life: 0.5 + Math.random() * 0.3,
-      maxLife: 0.8,
-      r: 5 + Math.random() * 8,
+      vx: (Math.random() - 0.5) * (big ? 60 : 100),
+      vy: -15 - Math.random() * (big ? 30 : 55),
+      life: 0.55 + Math.random() * 0.35,
+      maxLife: 0.9,
+      r: big ? 10 + Math.random() * 7 : 4 + Math.random() * 4,
+      big,
     });
   }
 }
@@ -130,21 +163,26 @@ export function triggerSlowMo(fx, seconds, scale) {
   fx.timeScale = fx.slowMoScale;
 }
 
-// Big callout text with a colour sweep ("COUNTER!", "PARRY!", "K.O.!").
+// Big callout text with a colour sweep ("COUNTER!" / "PARRY!" / "K.O.!").
+// A parry ALWAYS reads gold, whatever colour the caller passed — block
+// sparks stay blue, parry is the golden moment.
 export function showCallout(fx, text, color, sub) {
+  if (text === "PARRY!") color = "#ffd23f";
   fx.callouts.push({ text, sub: sub || "", color, life: 0.95, maxLife: 0.95 });
 }
 
-// Ghost silhouette of the fighter, left behind on dashes / heavy attacks.
+// Ghost silhouette of the fighter, left behind on dashes / heavy attacks /
+// supers. Trails now live 0.5 s (was 0.28) and stack up to 12, so a dash
+// or a heavy swing leaves a visible motion trail even in a still frame.
 export function addAfterimage(fx, fighter) {
   fx.afterimages.push({
     x: fighter.x,
     yOffset: fighter.yOffset,
     facing: fighter.facing,
     name: fighter.name,
-    life: 0.28,
+    life: 0.5,
   });
-  if (fx.afterimages.length > 8) fx.afterimages.shift();
+  if (fx.afterimages.length > 12) fx.afterimages.shift();
 }
 
 export function updateEffects(fx, dt) {
@@ -167,7 +205,7 @@ export function updateEffects(fx, dt) {
     d.x += d.vx * dt;
     d.y += d.vy * dt;
     d.vy += 60 * dt;
-    d.r += 14 * dt;
+    d.r += (d.big ? 20 : 12) * dt;
     if (d.life <= 0) fx.dust.splice(i, 1);
   }
   for (let i = fx.callouts.length - 1; i >= 0; i--) {
@@ -198,7 +236,7 @@ export function updateEffects(fx, dt) {
 export function drawAfterimages(ctx, fx, drawGhost) {
   for (const g of fx.afterimages) {
     ctx.save();
-    ctx.globalAlpha = Math.max(0, (g.life / 0.28) * 0.45);
+    ctx.globalAlpha = Math.max(0, (g.life / 0.5) * 0.5);
     drawGhost(ctx, g);
     ctx.restore();
   }
@@ -221,49 +259,63 @@ export function drawEffects(ctx, fx) {
     ctx.restore();
   }
 
-  // --- dust (behind the bursts) ---
+  // --- dust (behind the bursts): big billows faint, small puffs denser ---
   for (const d of fx.dust) {
-    const a = Math.max(0, (d.life / d.maxLife) * 0.4);
+    const a = Math.max(0, (d.life / d.maxLife) * (d.big ? 0.3 : 0.45));
     ctx.fillStyle = `rgba(200,195,180,${a})`;
     ctx.beginPath();
     ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // --- impact bursts: expanding ring + radiating lines ---
+  // --- impact bursts: white-hot core + orange ring + thin yellow ring ---
   for (const b of fx.bursts) {
     const p = 1 - b.life / b.maxLife; // 0 -> 1
-    const r = 12 + p * (b.power >= 2 ? 90 : 55);
+    const heavy = b.power >= 2;
+    const gold = !!b.gold;
+    const rMid = 14 + p * (heavy ? 110 : 70);
+    const rOut = 20 + p * (heavy ? 140 : 95);
+    const rCore = 10 + p * (heavy ? 52 : 34);
+    const ringColor = gold ? "#ffd23f" : "#ff7a3c";
+    const coreColor = gold ? "255,226,120" : "255,244,200";
     ctx.save();
     ctx.globalAlpha = 1 - p;
-    // Outer ring
-    ctx.strokeStyle = b.power >= 2 ? "#ff7a3c" : "#ffd23f";
-    ctx.lineWidth = b.power >= 2 ? 7 : 5;
-    ctx.shadowColor = "#ff5a2e";
+    // Outer thin ring (yellow, or gold for a parry)
+    ctx.strokeStyle = gold ? "#ffe9a8" : "#ffd23f";
+    ctx.lineWidth = 3;
+    ctx.shadowColor = ringColor;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, rOut, 0, Math.PI * 2);
+    ctx.stroke();
+    // Mid ring (orange, or gold for a parry)
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = heavy ? 8 : 6;
     ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, rMid, 0, Math.PI * 2);
     ctx.stroke();
-    // Inner flash disc
-    ctx.fillStyle = "rgba(255,240,180,0.9)";
+    // White-hot core disc (shrinks as the rings grow)
+    ctx.fillStyle = `rgba(${coreColor},0.95)`;
+    ctx.shadowBlur = 22;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, Math.max(2, r * (1 - p) * 0.55), 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, Math.max(2, rCore * (1 - p) + 6), 0, Math.PI * 2);
     ctx.fill();
     // Radiating lines
     ctx.strokeStyle = "#ffd23f";
     ctx.lineWidth = 3;
-    const lines = b.power >= 2 ? 10 : 6;
+    const lines = heavy ? 14 : 9;
     for (let i = 0; i < lines; i++) {
       const a = (i / lines) * Math.PI * 2 + 0.3;
       ctx.beginPath();
-      ctx.moveTo(b.x + Math.cos(a) * r * 0.7, b.y + Math.sin(a) * r * 0.7);
-      ctx.lineTo(b.x + Math.cos(a) * (r + 26), b.y + Math.sin(a) * (r + 26));
+      ctx.moveTo(b.x + Math.cos(a) * rMid * 0.7, b.y + Math.sin(a) * rMid * 0.7);
+      ctx.lineTo(b.x + Math.cos(a) * (rOut + 30), b.y + Math.sin(a) * (rOut + 30));
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // --- sparks (lines + stars) ---
+  // --- sparks (lines + 6-point stars) ---
   for (const s of fx.sparks) {
     const a = Math.max(0, s.life / s.maxLife);
     ctx.save();
@@ -271,12 +323,13 @@ export function drawEffects(ctx, fx) {
     if (s.star) {
       ctx.fillStyle = s.color;
       ctx.shadowColor = s.color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 18;
       const r = s.size * (0.6 + 0.4 * a);
       ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        const rad = i % 2 === 0 ? r : r * 0.32;
+      // 6-point star: 12 vertices, outer radius r, inner radius r*0.38.
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const rad = i % 2 === 0 ? r : r * 0.38;
         const px = s.x + Math.cos(ang) * rad;
         const py = s.y + Math.sin(ang) * rad;
         if (i === 0) ctx.moveTo(px, py);
@@ -314,37 +367,54 @@ export function drawEffects(ctx, fx) {
     g.addColorStop(0.5, c.color);
     g.addColorStop(1, c.color + "00");
     ctx.fillStyle = g;
-    ctx.fillRect(-sweepW / 2, -34, sweepW, 68);
+    ctx.fillRect(-sweepW / 2, -38, sweepW, 76);
     // Text
     ctx.textAlign = "center";
-    ctx.font = "bold 64px sans-serif";
+    ctx.font = "bold 70px sans-serif";
     ctx.shadowColor = "#000000";
     ctx.shadowBlur = 10;
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(c.text, 0, 20);
+    ctx.fillText(c.text, 0, 22);
     ctx.shadowBlur = 0;
     if (c.sub) {
       ctx.font = "bold 20px sans-serif";
       ctx.fillStyle = "#ffe14d";
-      ctx.fillText(c.sub, 0, 52);
+      ctx.fillText(c.sub, 0, 56);
     }
     ctx.restore();
   }
 }
 
 // Super aura: a fighter with a full meter burns with their own glow colour
-// (pulsing ring + rising flame tongues + blinking meter in the HUD), and a
-// fighter mid-super blazes brighter still. Visible even in a still frame.
+// (pulsing ring + TWO-TONE flame tongues + rising embers + a glow pool on
+// the floor), and a fighter mid-super blazes brighter still. Visible even
+// in a still frame.
 const AURA_COLORS = { RUST: "#ff5a2e", VOLT: "#38e1ff", MIRA: "#b07fff", BRUNO: "#ffd23f" };
+const AURA_INNER = { RUST: "#ffe9a8", VOLT: "#d8fbff", MIRA: "#e6d4ff", BRUNO: "#fff3bf" };
 export function drawSuperAura(ctx, fighter) {
   const midSuper = fighter.state === "super";
   if (fighter.meter < 1 && !midSuper) return;
   const color = AURA_COLORS[fighter.name] || "#ffd23f";
+  const inner = AURA_INNER[fighter.name] || "#ffffff";
   const feetY = CONFIG.floorY + fighter.yOffset;
   const t = typeof performance !== "undefined" ? performance.now() / 180 : 0;
   const pulse = 0.6 + 0.4 * Math.sin(t);
   const strength = midSuper ? 1 : 0.35 * pulse + 0.25;
   ctx.save();
+  // Glow pool on the floor under the fighter (3 stacked ellipses).
+  ctx.globalAlpha = Math.min(1, strength) * 0.22;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(fighter.x, feetY + 8, fighter.width * 1.15, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = Math.min(1, strength) * 0.14;
+  ctx.beginPath();
+  ctx.ellipse(fighter.x, feetY + 8, fighter.width * 0.85, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = Math.min(1, strength) * 0.22;
+  ctx.beginPath();
+  ctx.ellipse(fighter.x, feetY + 8, fighter.width * 0.6, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
   // Outer glow ellipse around the body
   ctx.globalAlpha = Math.min(1, strength);
   ctx.strokeStyle = color;
@@ -354,25 +424,94 @@ export function drawSuperAura(ctx, fighter) {
   ctx.beginPath();
   ctx.ellipse(fighter.x, feetY - fighter.height / 2, fighter.width * 0.78, fighter.height * 0.56, 0, 0, Math.PI * 2);
   ctx.stroke();
-  // Rising flame tongues around the feet
-  ctx.fillStyle = color;
-  ctx.shadowBlur = 18;
-  for (let i = 0; i < 5; i++) {
-    const px = fighter.x + (i - 2) * fighter.width * 0.28;
+  // Rising flame tongues around the feet: outer in the fighter colour,
+  // inner shorter tongues in the lighter second colour.
+  for (let i = 0; i < 7; i++) {
+    const px = fighter.x + (i - 3) * fighter.width * 0.22;
     const flick = Math.sin(t * 1.7 + i * 2.1) * 6;
-    const h = (midSuper ? 46 : 26) + flick;
+    const h = (midSuper ? 52 : 30) + flick;
     ctx.globalAlpha = Math.min(1, strength) * 0.75;
+    ctx.fillStyle = color;
+    ctx.shadowBlur = 18;
     ctx.beginPath();
     ctx.moveTo(px - 9, feetY - 4);
     ctx.quadraticCurveTo(px, feetY - h, px + 9, feetY - 4);
     ctx.closePath();
     ctx.fill();
   }
+  for (let i = 0; i < 5; i++) {
+    const px = fighter.x + (i - 2) * fighter.width * 0.26;
+    const flick = Math.sin(t * 2.3 + i * 2.9) * 5;
+    const h = ((midSuper ? 34 : 18) + flick) * 0.9;
+    ctx.globalAlpha = Math.min(1, strength) * 0.9;
+    ctx.fillStyle = inner;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(px - 6, feetY - 4);
+    ctx.quadraticCurveTo(px, feetY - h, px + 6, feetY - 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Rising embers: deterministic from the clock, so a still frame still
+  // shows a column of sparks climbing off the fighter.
+  for (let i = 0; i < 12; i++) {
+    const rise = (t * 26 + i * 53) % 150;
+    const ex = fighter.x + Math.sin(t * 0.9 + i * 2.4) * fighter.width * 0.55;
+    const ey = feetY - 10 - rise;
+    const ea = (1 - rise / 150) * 0.85 * Math.min(1, strength);
+    ctx.globalAlpha = Math.max(0, ea);
+    ctx.fillStyle = i % 3 === 0 ? inner : color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.5 + (i % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Ground ring, blinking while SUPER READY
   ctx.globalAlpha = (midSuper ? 0.9 : 0.35 + 0.35 * pulse);
+  ctx.strokeStyle = color;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.ellipse(fighter.x, feetY + 6, fighter.width * 0.72, 12, 0, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.restore();
+}
+
+// KO result strip: a compact summary bar under the final "K.O.!" banner
+// (drawn by main.js during the match-deciding roundEnd), so the KO-moment
+// screenshot still carries the results info the old pure-results shot had:
+// winner + final score + grade + score + the head-to-head mini-stats.
+// `info` = { winnerName, p1Wins, p2Wins, grade, score, p1Dmg, p2Dmg,
+//   p1Hits, p2Hits, p1Parries, p2Parries, p1Supers, p2Supers, alpha }.
+export function drawKoResultStrip(ctx, info) {
+  const { width } = CONFIG;
+  const line1 = `★ ${info.winnerName} WINS  ${info.p1Wins} — ${info.p2Wins}   ·   GRADE ${info.grade}   ·   SCORE ${info.score}`;
+  const line2 = `DMG ${info.p1Dmg} — ${info.p2Dmg}    ·    HITS ${info.p1Hits} — ${info.p2Hits}    ·    PARRY ${info.p1Parries} — ${info.p2Parries}    ·    SUPER ${info.p1Supers} — ${info.p2Supers}`;
+  ctx.save();
+  ctx.globalAlpha = info.alpha === undefined ? 1 : Math.max(0, Math.min(1, info.alpha));
+  ctx.textAlign = "center";
+  ctx.font = "bold 25px sans-serif";
+  const w1 = ctx.measureText(line1).width;
+  ctx.font = "17px sans-serif";
+  const w2 = ctx.measureText(line2).width;
+  const pw = Math.max(w1, w2) + 64;
+  const px = (width - pw) / 2;
+  const py = 624;
+  const ph = 72;
+  // Dark pill + gold border (sits on the floor, below the fighters' feet).
+  ctx.fillStyle = "rgba(8,8,18,0.88)";
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 12);
+  ctx.fill();
+  ctx.strokeStyle = "#ffd23f";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Line 1: winner + score + grade, gold.
+  ctx.fillStyle = "#ffd23f";
+  ctx.font = "bold 25px sans-serif";
+  ctx.fillText(line1, width / 2, py + 30);
+  // Line 2: mini head-to-head stats, pale.
+  ctx.fillStyle = "#d8d8e8";
+  ctx.font = "17px sans-serif";
+  ctx.fillText(line2, width / 2, py + 56);
   ctx.restore();
 }

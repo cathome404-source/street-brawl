@@ -11,7 +11,7 @@ import { input } from "./input.js";
 import { createStageState, updateStage, drawStage, drawStageLight, checkCrateHit, updatePickups, crowdCheer, resetCrates } from "./stage.js";
 import { createFighter, updateFighter, getAttackBox } from "./fighter.js";
 import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers, spawnDamageNumber } from "./combat.js";
-import { createEffects, updateEffects, drawEffects, drawAfterimages, shakeOffset } from "./effects.js";
+import { createEffects, updateEffects, drawEffects, drawAfterimages, drawKoResultStrip, shakeOffset } from "./effects.js";
 import { createRounds, startRound, resetMatch, updateRounds } from "./rounds.js";
 import { triggerSuper, updateTaunt } from "./meter.js";
 import { initAudio, playPunch, playKick, playBlock, playParry, playKo, playBell, playSuper, playCheer, playPickup } from "./audio.js";
@@ -99,6 +99,7 @@ if (shotCfg) {
 let elapsed = 0;
 let demoT = 0; // seconds since the current round's fight phase began
 let demoStep = 0;
+let koDustT = 0; // shot-ko staging: respawn timer for the KO dust cloud
 // Scripted block holds for shot scenes: the demo sets a fighter's block
 // state directly (bypassing the keyboard edge), and the hold keeps the
 // block branch in fighter.js from dropping it the next frame. Lets a shot
@@ -169,25 +170,54 @@ const demoScripts = {
     { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; p1.meter = 1; } },
     { t: 1.0, fn: () => trySuper(p1, p2, p1Stats, p2Stats) },
   ],
-  // Session 7 (?shot=ko): a real mini-brawl in round 2 (p1 already one
-  // round up) that exercises block, parry, counter AND super before the
-  // KO, so the results table shows no zeroes: P1 BLOCKS 1 (t=2.3, held
-  // block long past the parry window), PARRIES 1 (t=1.5, P2's jab lands
-  // inside the 8-frame parry window), COUNTERS 1 (t=2.9, P1's 6f jab
-  // lands while P2's 8f kick is still winding up), SUPERS USED 1 (t=3.5,
-  // WRECKING BALL), then a kick KO -> match ends 2-0 -> results screen.
+  // Fix round (?shot=ko): a REAL back-and-forth mini-brawl in round 2
+  // (P1 already one round up) where BOTH fighters fill every stats column
+  // before the KO, so the results table shows no zeroes on either side:
+  //   P2 counter (P2 jab lands inside P1's kick startup) + clean jab/kick
+  //   P1 clean jab, P1 block (held past the parry window), P1 parry,
+  //   P1 counter (P1 jab lands inside P2's kick startup), P2 parry,
+  //   P2 block, P2 super (LIGHTNING FLURRY), P1 super (WRECKING BALL),
+  //   then a finishing kick KO -> match ends 2-0.
+  // Expected final stats — P1: DMG 60, HITS 4, BLOCKS 1, PARRIES 1,
+  // COUNTERS 1, SUPERS 1 · P2: DMG 48, HITS 8, BLOCKS 1, PARRIES 1,
+  // COUNTERS 1, SUPERS 1. KO lands at fight t≈8.2; the deciding round's
+  // roundEnd hold is 4.5 s (rounds.js) so the banner + strip photograph.
   "shot-ko": [
     { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
-    { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
-    { t: 0.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
-    { t: 1.5, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
-    { t: 1.53, fn: () => { p1.state = "block"; p1.stateT = 0; p1.blockPressedT = 0; demoHold.p1Block = true; } },
-    { t: 2.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
-    { t: 2.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
-    { t: 2.95, fn: () => { demoHold.p1Block = false; startAttackSafe(p2, "kick"); } },
-    { t: 3.5, fn: () => { p2.x = p1.x + 155; p1.meter = 1; trySuper(p1, p2, p1Stats, p2Stats); } },
-    { t: 4.6, fn: () => { p2.hp = 14; } }, // set up the finishing kick
-    { t: 4.8, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    // P2 counter: P1 kicks, P2's jab lands inside the kick's 11f startup.
+    { t: 0.3, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    { t: 0.35, fn: () => { startAttackSafe(p2, "jab"); } },
+    // P2 clean jab + clean kick (P1 defenceless, combo x3).
+    { t: 0.9, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    { t: 1.5, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "kick"); } },
+    // P1 clean jab.
+    { t: 2.1, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    // P1 block: pressed 0.15 s before the hit lands (past the 8f window).
+    { t: 2.55, fn: () => { p1.state = "block"; p1.stateT = 0; p1.blockPressedT = 0; demoHold.p1Block = true; } },
+    { t: 2.7, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    // P1 parry: re-press block 0.03 s after P2's jab starts (fresh window).
+    { t: 3.2, fn: () => { demoHold.p1Block = false; } },
+    { t: 3.4, fn: () => { p2.x = p1.x + 155; startAttackSafe(p2, "jab"); } },
+    { t: 3.43, fn: () => { p1.state = "block"; p1.stateT = 0; p1.blockPressedT = 0; demoHold.p1Block = true; } },
+    // P1 counter: P1 jab first, P2 kick 0.05 s later — the jab lands
+    // inside the kick's 8f startup.
+    { t: 4.0, fn: () => { demoHold.p1Block = false; } },
+    { t: 4.1, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 4.15, fn: () => { startAttackSafe(p2, "kick"); } },
+    // P2 parry: P1 jabs, P2 re-presses block 0.03 s later.
+    { t: 4.8, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "jab"); } },
+    { t: 4.83, fn: () => { p2.state = "block"; p2.stateT = 0; p2.blockPressedT = 0; demoHold.p2Block = true; } },
+    // P2 block: pressed 0.15 s before P1's kick lands (past the window).
+    { t: 5.3, fn: () => { demoHold.p2Block = false; } },
+    { t: 5.35, fn: () => { p2.state = "block"; p2.stateT = 0; p2.blockPressedT = 0; demoHold.p2Block = true; } },
+    { t: 5.5, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
+    // P2 super (VOLT dashes in, 5x5 dmg), then P1 super (25 dmg).
+    { t: 6.1, fn: () => { demoHold.p2Block = false; } },
+    { t: 6.2, fn: () => { p2.meter = 1; trySuper(p2, p1, p2Stats, p1Stats); } },
+    { t: 7.0, fn: () => { p1.meter = 1; trySuper(p1, p2, p1Stats, p2Stats); } },
+    // Finishing kick: P2 set to 14 HP, one RUST kick (14 dmg) KOs.
+    { t: 7.9, fn: () => { p2.hp = 14; } },
+    { t: 8.0, fn: () => { p2.x = p1.x + 155; startAttackSafe(p1, "kick"); } },
   ],
 };
 function startAttackSafe(f, kind) {
@@ -204,9 +234,11 @@ function startAttackSafe(f, kind) {
 function trySuper(attacker, defender, attackerStats, defenderStats) {
   const r = triggerSuper(attacker, defender, fx, stage, attackerStats, defenderStats);
   if (!r) return null;
+  // The super leaves a motion trail behind the attacker as well.
+  fx.addAfterimage(attacker);
   // The super's total damage as one big floating number (supers land all
   // their hits at once in meter.js, so combat.js never spawns one).
-  spawnDamageNumber(defender.x, CONFIG.floorY - defender.height * 0.7, String(r.damage), "#ffd23f", "#ff5a2e", 56, 1.4);
+  spawnDamageNumber(defender.x, CONFIG.floorY - defender.height * 0.7, String(r.damage), "#ffd23f", "#ff5a2e", 64, 1.4);
   playSuper();
   playCheer();
   crowdCheer(stage);
@@ -416,10 +448,16 @@ function update(dt) {
     p2.x += push * dir;
   }
 
-  // Resolve hits both ways (a move connects once per swing).
+  // Resolve hits both ways (a move connects once per swing). A parry
+  // also fires the gold parry burst here (combat.js only knows the blue
+  // guard spark) — the burst lands on the defender's chest, over it.
   if (rounds.phase === "fight") {
-    playHitSound(resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage), p1);
-    playHitSound(resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage), p2);
+    const hit1 = resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage);
+    playHitSound(hit1, p1);
+    if (hit1 && hit1.kind === "parry") fx.spawnParryBurst(p2.x, CONFIG.floorY - p2.height * 0.6);
+    const hit2 = resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage);
+    playHitSound(hit2, p2);
+    if (hit2 && hit2.kind === "parry") fx.spawnParryBurst(p1.x, CONFIG.floorY - p1.height * 0.6);
 
     // Super input: H (P1) / ; (P2) — only fires on a full meter, in range.
     if (c1.superPressed) trySuper(p1, p2, p1Stats, p2Stats);
@@ -457,6 +495,21 @@ function update(dt) {
   updateDamageNumbers(sdt);
   updateRounds(rounds, sdt, p1, p2, fx, p1Stats, p2Stats);
 
+  // Shot staging (?shot=ko only): hold the crowd cheer + keep a dust
+  // cloud over the fallen loser through the long final-round banner hold,
+  // so the captured KO frame shows the eruption, not an empty aftermath.
+  // (Same staging precedent as S7 forcing the passing car into frame.)
+  if (shotMode && shotName === "ko" && rounds.phase === "roundEnd" && rounds.reason === "ko") {
+    stage.cheerT = Math.max(stage.cheerT, 1.2);
+    stage.excitement = 1;
+    koDustT -= dt;
+    if (koDustT <= 0) {
+      const loser = rounds.roundWinner === "p1" ? p2 : p1;
+      fx.spawnDust(loser.x, CONFIG.floorY, 8);
+      koDustT = 0.35;
+    }
+  }
+
   // Round transitions, detected once: FIGHT! bell, KO crowd eruption.
   if (rounds.phase === "fight" && prevPhase === "intro") playBell();
   if (rounds.phase === "roundEnd" && prevPhase === "fight") {
@@ -470,6 +523,35 @@ function update(dt) {
 
   prevPhase = rounds.phase;
   syncHud(dt);
+}
+
+// KO result strip under the final "K.O.!" banner (fix round): only the
+// match-deciding KO gets it — the strip carries the winner, final score,
+// grade and mini head-to-head stats that the old pure-results shot had.
+function drawKoStripIfNeeded(ctx) {
+  if (rounds.phase !== "roundEnd" || rounds.reason !== "ko" || !rounds.roundWinner) return;
+  const wIsP1 = rounds.roundWinner === "p1";
+  const cur = wIsP1 ? rounds.p1Wins : rounds.p2Wins;
+  if (cur + 1 < CONFIG.roundsToWin) return;
+  const winner = wIsP1 ? p1 : p2;
+  const wStats = wIsP1 ? p1Stats : p2Stats;
+  const g = computeGrade(wStats, cur + 1, winner.hp);
+  drawKoResultStrip(ctx, {
+    winnerName: winner.name,
+    p1Wins: wIsP1 ? cur + 1 : rounds.p1Wins,
+    p2Wins: wIsP1 ? rounds.p2Wins : cur + 1,
+    grade: g.grade,
+    score: g.score,
+    p1Dmg: p1Stats.damageDealt,
+    p2Dmg: p2Stats.damageDealt,
+    p1Hits: p1Stats.hitsLanded,
+    p2Hits: p2Stats.hitsLanded,
+    p1Parries: p1Stats.parries,
+    p2Parries: p2Stats.parries,
+    p1Supers: p1Stats.supersUsed || 0,
+    p2Supers: p2Stats.supersUsed || 0,
+    alpha: Math.min(1, rounds.phaseT * 2),
+  });
 }
 
 function render() {
@@ -491,6 +573,7 @@ function render() {
   if (state === "fight") {
     drawHUD(ctx, p1, p2, hud);
     drawRoundBanner(ctx, rounds);
+    drawKoStripIfNeeded(ctx);
   }
   ctx.restore();
 
