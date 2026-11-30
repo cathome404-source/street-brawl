@@ -409,7 +409,7 @@ export function drawFighter(ctx, fighter, t, o) {
   const rk = name === "RAKA" ? -16 : 0;
   if (airborne && isSuper && name === "RAKA") {
     leg(-18, 0, -0.08);
-    ctx.fillStyle = pal.pants;
+    ctx.fillStyle = pal.dark;
     ctx.beginPath();
     ctx.ellipse(26, hipY - 14, 34, 13, -1.1, 0, Math.PI * 2);
     ctx.fill();
