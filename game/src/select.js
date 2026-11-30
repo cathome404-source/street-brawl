@@ -7,7 +7,7 @@ import { drawFighter } from "./render.js";
 export const FIGHTER_ORDER = ["RAKA", "BIMA", "MIRA", "BRUNO"];
 
 export const TRADEOFFS = {
-  RAKA: "Slow but hits like a truck — long reach, slow recovery.",
+  RAKA: "Heavy knees, huge damage — one hit can end a round.",
   BIMA: "Low stance, fast hands — wind combos from mid-range.",
   MIRA: "Balanced viper — spinning kicks, mid-range control.",
   BRUNO: "Slowest, strongest — one hit can end a round.",

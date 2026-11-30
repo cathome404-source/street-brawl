@@ -4,7 +4,7 @@ import { CONFIG } from "./config.js";
 export const FIGHTER_DEFS = {
   RAKA: {
     label: "RAKA",
-    title: "Ex-Bouncer",
+    title: "Muay Thai",
     walkSpeed: 260,
     jumpVelocity: 780,
     weight: 1.25, 
@@ -15,7 +15,7 @@ export const FIGHTER_DEFS = {
       jab: { startup: 6, active: 3, recovery: 10, range: 100, damage: 8, knockback: 140, hitstop: "light", heavy: false },
       kick: { startup: 11, active: 4, recovery: 16, range: 128, damage: 14, knockback: 320, hitstop: "heavy", heavy: true },
     },
-    superName: "WRECKING BALL",
+    superName: "LUTUT API",
   },
   BIMA: {
     label: "BIMA",

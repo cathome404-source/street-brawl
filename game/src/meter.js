@@ -3,11 +3,11 @@ import { CONFIG } from "./config.js";
 
 export const SUPERS = {
   RAKA: {
-    name: "WRECKING BALL",
-    color: "#ff5a2e",
+    name: "LUTUT API",
+    color: "#ff7a1a",
     hits: [{ damage: 25 }],
     range: 150,
-    blurb: "leaping overhead slam",
+    blurb: "leaping fire knee slam",
   },
   BIMA: {
     name: "ANGIN SAKTI",
@@ -118,7 +118,7 @@ export function triggerSuper(attacker, defender, fx, stage, attackerStats, defen
       fx.addAfterimage({ ...attacker, x: attacker.x - attacker.facing * 70 });
       fx.addAfterimage({ ...attacker, x: attacker.x - attacker.facing * 140 });
     }
-  } else if (attacker.name === "RUST") {
+  } else if (attacker.name === "RAKA") {
     attacker.yOffset = -70;
     attacker.vy = 0;
     attacker.grounded = false;

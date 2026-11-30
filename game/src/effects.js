@@ -364,8 +364,8 @@ export function drawEffects(ctx, fx) {
   }
 }
 
-const AURA_COLORS = { RUST: "#ff5a2e", VOLT: "#38e1ff", MIRA: "#b07fff", BRUNO: "#ffd23f" };
-const AURA_INNER = { RUST: "#ffe9a8", VOLT: "#d8fbff", MIRA: "#e6d4ff", BRUNO: "#fff3bf" };
+const AURA_COLORS = { RAKA: "#ff7a1a", BIMA: "#2dd4bf", MIRA: "#b07fff", BRUNO: "#ffd23f" };
+const AURA_INNER = { RAKA: "#ffe9a8", BIMA: "#d8fbff", MIRA: "#e6d4ff", BRUNO: "#fff3bf" };
 export function drawSuperAura(ctx, fighter) {
   const midSuper = fighter.state === "super";
   if (fighter.meter < 1 && !midSuper) return;
