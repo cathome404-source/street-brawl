@@ -159,14 +159,14 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
       fx.addShake(2, 0.12);
       fx.triggerHitstop(2);
     }
-    // Chip damage can still finish a fighter.
+    // Chip damage can still finish a fighter. (The "K.O.!" banner is owned
+    // by rounds.js — combat only fires the slow-mo + shake here.)
     if (defender.hp <= 0) {
       defender.state = "ko";
       defender.stateT = 0;
       defender.koT = 0;
       defender.attack = null;
       if (fx) {
-        fx.showCallout("K.O.!", "#ff2e63", "");
         fx.triggerSlowMo(CONFIG.koSlowMoSeconds, CONFIG.slowMoScale);
         fx.addShake(14, 0.5);
       }
@@ -206,7 +206,7 @@ export function resolveHit(attacker, defender, fx, now, attackerStats, defenderS
     if (move.heavy) fx.triggerSlowMo(CONFIG.slowMoSeconds, CONFIG.slowMoScale);
     if (isCounter) fx.showCallout("COUNTER!", "#ffd23f", "x1.5 DAMAGE");
     if (ko) {
-      fx.showCallout("K.O.!", "#ff2e63", "");
+      // "K.O.!" banner is owned by rounds.js; combat fires slow-mo + shake.
       fx.triggerSlowMo(CONFIG.koSlowMoSeconds, CONFIG.slowMoScale);
       fx.addShake(14, 0.5);
       if (stage) stage.excitement = 1;

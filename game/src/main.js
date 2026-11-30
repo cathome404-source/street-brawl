@@ -1,7 +1,8 @@
-// ALLEY KINGS — game loop (session 3: core combat + effects wired in).
-// States: "title" (press Enter) -> "fight" (two fighters, real combat).
-// Rounds / supers / select land in later sessions; a KO here shows the
-// callout + slow-mo and Enter rematches the round.
+// ALLEY KINGS — game loop (session 4: rounds + timer + KO wired in).
+// States: "title" (press Enter) -> "fight" (rounds sub-state:
+// intro / fight / roundEnd / matchEnd). Rounds own the timer, pips,
+// banners and the rematch flow; combat.js owns hit resolution, effects.js
+// owns the KO slow-mo + shake.
 
 import { CONFIG } from "./config.js";
 import { input } from "./input.js";
@@ -9,7 +10,8 @@ import { createStageState, updateStage, drawStage, drawStageLight } from "./stag
 import { createFighter, updateFighter } from "./fighter.js";
 import { createCombatStats, resolveHit, updateDamageNumbers, drawDamageNumbers } from "./combat.js";
 import { createEffects, updateEffects, drawEffects, drawAfterimages, shakeOffset } from "./effects.js";
-import { drawFighter, drawFighterGhost, drawHUD } from "./render.js";
+import { createRounds, startRound, resetMatch, updateRounds } from "./rounds.js";
+import { drawFighter, drawFighterGhost, drawHUD, drawRoundBanner } from "./render.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -20,9 +22,10 @@ const p1Stats = createCombatStats();
 const p2Stats = createCombatStats();
 const fx = createEffects();
 const stage = createStageState();
+const rounds = createRounds();
 
 // HUD state: chip ghost drains slowly toward real hp; meter/combo come
-// straight from the live combat stats.
+// straight from the live combat stats; timer/pips/round from rounds.js.
 const hud = {
   timeLeft: CONFIG.roundTime,
   round: 1,
@@ -38,27 +41,44 @@ const hud = {
 
 let state = "title";
 const params = new URLSearchParams(location.search);
-if (params.get("fight")) state = "fight";
-const demoMode = params.get("demo") === "1"; // scripted fight for screenshots
-let timeLeft = CONFIG.roundTime;
+const demoMode = params.get("demo"); // "1" = scripted brawl, "ko" = scripted KO
+if (params.get("fight")) {
+  state = "fight";
+  // Debug hook for screenshots: ?startRound=2 starts the match at round 2
+  // with P1 already one round up.
+  const sr = Number(params.get("startRound") || "1");
+  if (sr >= 2 && sr <= 3) {
+    rounds.round = sr;
+    rounds.p1Wins = sr - 1;
+  }
+  startRound(rounds, p1, p2, p1Stats, p2Stats);
+}
 let elapsed = 0;
-let koAt = -1; // elapsed time of the KO (rematch prompt after 2.5 s)
+let demoT = 0; // seconds since the current round's fight phase began
+let demoStep = 0;
+let prevPhase = rounds.phase;
 let last = performance.now();
 
-// --- scripted demo fight (?demo=1): walks the fighters together and trades
-// blows on a fixed timeline so screenshots show real combat effects. ---
-const demoScript = [
-  { t: 0.6, fn: () => { p1.x = 560; p2.x = 720; } },
-  { t: 1.0, fn: () => startAttackSafe(p1, "jab") },
-  { t: 1.5, fn: () => startAttackSafe(p2, "jab") },
-  { t: 2.0, fn: () => startAttackSafe(p1, "kick") },
-  { t: 2.6, fn: () => startAttackSafe(p2, "kick") },
-  { t: 3.1, fn: () => startAttackSafe(p1, "jab") },
-  { t: 3.5, fn: () => startAttackSafe(p1, "kick") },
-  { t: 4.2, fn: () => startAttackSafe(p2, "jab") },
-  { t: 4.7, fn: () => startAttackSafe(p1, "kick") },
-];
-let demoStep = 0;
+// --- scripted demo fights: times are relative to the round's fight phase
+// (demoT), so the 1 s "ROUND N" intro does not eat the script. ---
+const demoScripts = {
+  "1": [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; } },
+    { t: 0.6, fn: () => startAttackSafe(p1, "jab") },
+    { t: 1.1, fn: () => startAttackSafe(p2, "jab") },
+    { t: 1.6, fn: () => startAttackSafe(p1, "kick") },
+    { t: 2.2, fn: () => startAttackSafe(p2, "kick") },
+    { t: 2.7, fn: () => startAttackSafe(p1, "jab") },
+    { t: 3.1, fn: () => startAttackSafe(p1, "kick") },
+    { t: 3.8, fn: () => startAttackSafe(p2, "jab") },
+    { t: 4.3, fn: () => startAttackSafe(p1, "kick") },
+  ],
+  ko: [
+    { t: 0.2, fn: () => { p1.x = 560; p2.x = 720; p2.hp = 14; } }, // one kick = KO
+    { t: 0.5, fn: () => startAttackSafe(p1, "kick") },
+    { t: 1.4, fn: () => startAttackSafe(p1, "kick") }, // backup if the first whiffs
+  ],
+};
 function startAttackSafe(f, kind) {
   // Demo calls the fighter directly so the script works even mid-walk.
   if (f.state === "ko" || f.state === "hit" || f.state === "attack") return;
@@ -68,30 +88,12 @@ function startAttackSafe(f, kind) {
   f.attackHitDone = false;
 }
 function runDemo() {
-  while (demoStep < demoScript.length && elapsed >= demoScript[demoStep].t) {
-    demoScript[demoStep].fn();
+  const script = demoScripts[demoMode];
+  if (!script) return;
+  while (demoStep < script.length && demoT >= script[demoStep].t) {
+    script[demoStep].fn();
     demoStep++;
   }
-}
-
-function resetRound() {
-  for (const [f, s] of [[p1, p1Stats], [p2, p2Stats]]) {
-    f.hp = f.maxHp;
-    f.x = f === p1 ? 380 : 900;
-    f.yOffset = 0;
-    f.vy = 0;
-    f.kbVx = 0;
-    f.state = "idle";
-    f.stateT = 0;
-    f.attack = null;
-    f.stunT = 0;
-    f.meter = 0;
-    f.facing = f === p1 ? 1 : -1;
-    Object.assign(s, createCombatStats());
-  }
-  timeLeft = CONFIG.roundTime;
-  koAt = -1;
-  demoStep = 0;
 }
 
 function controlsFor(player) {
@@ -109,12 +111,38 @@ function controlsFor(player) {
   };
 }
 
+// Fresh match stats (rematch): cumulative counters reset too.
+function resetMatchStats() {
+  Object.assign(p1Stats, createCombatStats());
+  Object.assign(p2Stats, createCombatStats());
+  hud.p1Chip = 1;
+  hud.p2Chip = 1;
+}
+
+function syncHud(dt) {
+  hud.timeLeft = rounds.timeLeft;
+  hud.round = rounds.round;
+  hud.p1Rounds = rounds.p1Wins;
+  hud.p2Rounds = rounds.p2Wins;
+  hud.p1Combo = p1Stats.hits;
+  hud.p2Combo = p2Stats.hits;
+  hud.p1Meter = p1.meter;
+  hud.p2Meter = p2.meter;
+  // Chip ghost drains slowly toward the real hp.
+  hud.p1Chip += (p1.hp / p1.maxHp - hud.p1Chip) * Math.min(1, dt * 2);
+  hud.p2Chip += (p2.hp / p2.maxHp - hud.p2Chip) * Math.min(1, dt * 2);
+}
+
 function update(dt) {
   elapsed += dt;
   updateStage(stage, dt);
 
   if (state === "title") {
-    if (input.enterPressed()) state = "fight";
+    if (input.enterPressed()) {
+      state = "fight";
+      resetMatch(rounds, p1, p2, p1Stats, p2Stats);
+      resetMatchStats();
+    }
     return;
   }
 
@@ -125,15 +153,51 @@ function update(dt) {
     return;
   }
 
-  // --- slow-mo scales the whole update ---
+  // --- slow-mo scales the whole update (and the round timer with it) ---
   const sdt = dt * fx.timeScale;
 
-  if (demoMode) runDemo();
+  // A new round just started its intro: reset the demo clock/script.
+  if (rounds.phase === "intro" && prevPhase !== "intro") {
+    demoT = 0;
+    demoStep = 0;
+  }
 
+  // --- intro: fighters frozen, banner shows, timer does not run ---
+  if (rounds.phase === "intro") {
+    updateEffects(fx, sdt);
+    updateRounds(rounds, sdt, p1, p2, fx, p1Stats, p2Stats);
+    prevPhase = rounds.phase;
+    syncHud(dt);
+    return;
+  }
+
+  // --- matchEnd: frozen frame + rematch on Enter ---
+  if (rounds.phase === "matchEnd") {
+    updateEffects(fx, sdt);
+    if (input.enterPressed()) {
+      resetMatch(rounds, p1, p2, p1Stats, p2Stats);
+      resetMatchStats();
+    }
+    prevPhase = rounds.phase;
+    syncHud(dt);
+    return;
+  }
+
+  // --- fight + roundEnd: fighters live; hits only resolve during "fight" ---
+  if (rounds.phase === "fight") {
+    demoT += sdt;
+    if (demoMode) runDemo();
+  }
   const c1 = controlsFor("p1");
   const c2 = controlsFor("p2");
-  updateFighter(p1, sdt, c1);
-  updateFighter(p2, sdt, c2);
+  if (rounds.phase === "fight") {
+    updateFighter(p1, sdt, c1);
+    updateFighter(p2, sdt, c2);
+  } else {
+    // roundEnd: the winner may still walk, but no new attacks land.
+    updateFighter(p1, sdt, { ...c1, jabPressed: false, kickPressed: false });
+    updateFighter(p2, sdt, { ...c2, jabPressed: false, kickPressed: false });
+  }
 
   // Face the opponent (unless KO'd).
   if (p1.state !== "ko") p1.facing = p2.x >= p1.x ? 1 : -1;
@@ -150,9 +214,10 @@ function update(dt) {
   }
 
   // Resolve hits both ways (a move connects once per swing).
-  const r1 = resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage);
-  const r2 = resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage);
-  if ((r1 && r1.kind === "ko") || (r2 && r2.kind === "ko")) koAt = elapsed;
+  if (rounds.phase === "fight") {
+    resolveHit(p1, p2, fx, elapsed, p1Stats, p2Stats, stage);
+    resolveHit(p2, p1, fx, elapsed, p2Stats, p1Stats, stage);
+  }
 
   // Combo counters decay when the chain goes quiet for >1.2 s.
   if (elapsed - p1Stats.lastHitT > CONFIG.comboResetSeconds) p1Stats.hits = 0;
@@ -166,19 +231,9 @@ function update(dt) {
 
   updateEffects(fx, sdt);
   updateDamageNumbers(sdt);
-
-  // Rematch after a KO (rounds flow proper lands in session 4).
-  if (koAt >= 0 && elapsed - koAt > 2.5 && input.enterPressed()) resetRound();
-
-  timeLeft = Math.max(0, timeLeft - sdt);
-  hud.timeLeft = timeLeft;
-  hud.p1Combo = p1Stats.hits;
-  hud.p2Combo = p2Stats.hits;
-  hud.p1Meter = p1.meter;
-  hud.p2Meter = p2.meter;
-  // Chip ghost drains slowly toward the real hp.
-  hud.p1Chip += (p1.hp / p1.maxHp - hud.p1Chip) * Math.min(1, dt * 2);
-  hud.p2Chip += (p2.hp / p2.maxHp - hud.p2Chip) * Math.min(1, dt * 2);
+  updateRounds(rounds, sdt, p1, p2, fx, p1Stats, p2Stats);
+  prevPhase = rounds.phase;
+  syncHud(dt);
 }
 
 function render() {
@@ -193,13 +248,30 @@ function render() {
   drawEffects(ctx, fx);
   drawDamageNumbers(ctx);
   drawHUD(ctx, p1, p2, hud);
+  drawRoundBanner(ctx, rounds);
   ctx.restore();
 
-  if (koAt >= 0 && elapsed - koAt > 2.5) {
+  // --- match-end screen (temporary; full stats screen lands in session 6) ---
+  if (state === "fight" && rounds.phase === "matchEnd") {
+    const winner = rounds.winner === "p1" ? p1 : p2;
+    ctx.fillStyle = "rgba(5,5,12,0.72)";
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
     ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "bold 88px sans-serif";
+    ctx.shadowColor = "#ff2e63";
+    ctx.shadowBlur = 28;
+    ctx.fillText(`${winner.name} WINS!`, CONFIG.width / 2, 300);
+    ctx.shadowBlur = 0;
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("PRESS ENTER — REMATCH", CONFIG.width / 2, 480);
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillText(`${rounds.p1Wins} — ${rounds.p2Wins}  ·  BEST OF 3`, CONFIG.width / 2, 372);
+    ctx.font = "24px sans-serif";
+    ctx.fillStyle = "#c8c8d8";
+    ctx.fillText("Full results screen lands in session 6.", CONFIG.width / 2, 424);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillText("PRESS ENTER — REMATCH", CONFIG.width / 2, 500);
   }
 
   if (state === "title") {

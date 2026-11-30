@@ -512,6 +512,46 @@ export function drawComboCounter(ctx, side, hits) {
   ctx.restore();
 }
 
+// Big centre round banner ("ROUND 2", "FIGHT!", "K.O.!", "TIME UP",
+// "DOUBLE K.O."): colour sweep + scale-in, drawn over the fighters.
+// `rounds.banner` is owned by rounds.js; this only draws it.
+export function drawRoundBanner(ctx, rounds) {
+  const b = rounds.banner;
+  if (!b) return;
+  const p = 1 - b.life / b.maxLife; // 0 -> 1
+  const scaleIn = p < 0.15 ? 0.6 + (p / 0.15) * 0.4 : 1;
+  const alpha = b.life < 0.3 ? b.life / 0.3 : 1;
+  const { width } = CONFIG;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(width / 2, 290); // above the fighters' heads; the sub sits
+  // INSIDE the sweep, so it never collides with damage numbers below it.
+  ctx.scale(scaleIn, scaleIn);
+  // Colour sweep bar behind the text (SF6-style, wider than the text)
+  const sweepW = Math.min(1000, 160 + b.text.length * 78) * Math.min(1, p * 3 + 0.25);
+  const g = ctx.createLinearGradient(-sweepW / 2, 0, sweepW / 2, 0);
+  g.addColorStop(0, b.color + "00");
+  g.addColorStop(0.5, b.color);
+  g.addColorStop(1, b.color + "00");
+  ctx.fillStyle = g;
+  ctx.fillRect(-sweepW / 2, -62, sweepW, 132);
+  // Main text
+  ctx.textAlign = "center";
+  ctx.font = "bold 104px sans-serif";
+  ctx.shadowColor = "#000000";
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(b.text, 0, 36);
+  ctx.shadowBlur = 0;
+  // Sub-line (round winner / draw note), inside the sweep under the text
+  if (b.sub) {
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillStyle = "#ffe14d";
+    ctx.fillText(b.sub, 0, 58);
+  }
+  ctx.restore();
+}
+
 // Small footer with both players' controls, always visible.
 export function drawFooter(ctx) {
   const { width, height } = CONFIG;
